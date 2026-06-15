@@ -1,8 +1,9 @@
 node_modules/
+.env
 .bash_history
 .bash_logout
 .bashrc
-.cache/
+.bcache/
 .config/
 .copilot/
 .dotnet/
