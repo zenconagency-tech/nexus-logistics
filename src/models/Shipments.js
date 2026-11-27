@@ -50,7 +50,16 @@ const Shipments = {
         if (status) query = query.eq('status', status);
         if (term) {
           query = query.or(
-            `tracking_id.ilike.%${term}%,origin.ilike.%${term}%,destination.ilike.%${term}%,recipient_name.ilike.%${term}%`
+            [
+              `tracking_id.ilike.%${term}%`,
+              `origin.ilike.%${term}%`,
+              `origin_address.ilike.%${term}%`,
+              `destination.ilike.%${term}%`,
+              `destination_address.ilike.%${term}%`,
+              `recipient_name.ilike.%${term}%`,
+              `recipient_email.ilike.%${term}%`,
+              `recipient_phone.ilike.%${term}%`,
+            ].join(',')
           );
         }
         query = query.order('created_at', { ascending: false }).range(offset, offset + pageSize - 1);
@@ -67,7 +76,16 @@ const Shipments = {
     if (term) {
       const needle = term.toLowerCase();
       items = items.filter((s) =>
-        [s.tracking_id, s.origin, s.destination, s.recipient_name]
+        [
+          s.tracking_id,
+          s.origin,
+          s.origin_address,
+          s.destination,
+          s.destination_address,
+          s.recipient_name,
+          s.recipient_email,
+          s.recipient_phone,
+        ]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(needle))
       );

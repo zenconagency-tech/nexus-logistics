@@ -713,6 +713,21 @@ window.NexusApp = (function() {
     cancelled: 'text-red-500'
   };
 
+  const STATUS_PILL = {
+    created: 'bg-slate-100 text-slate-600',
+    pickup: 'bg-amber-50 text-amber-700',
+    transit: 'bg-blue-50 text-blue-700',
+    delivered: 'bg-emerald-50 text-emerald-700',
+    cancelled: 'bg-red-50 text-red-700'
+  };
+
+  const STEP_META = {
+    created: { title: 'Label Created', desc: 'Sender prepared documentation.' },
+    pickup: { title: 'Picked Up', desc: 'Handed over to NEXUS courier.' },
+    transit: { title: 'In Transit', desc: 'Moving through regional sorting infrastructure.' },
+    delivered: { title: 'Delivered', desc: 'Package signed for at delivery address.' },
+  };
+
   function escHtml(str) {
     const div = document.createElement('div');
     div.appendChild(document.createTextNode(str == null ? '' : String(str)));
@@ -1128,7 +1143,76 @@ window.NexusApp = (function() {
   }
 
   // ======================== TRACKING ========================
-  function handleTracking() {
+  function formatTrackingTime(value) {
+    if (!value) return '';
+    const str = String(value);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+      const date = new Date(str);
+      if (!Number.isNaN(date.getTime())) {
+        return date.toLocaleString('en-US', {
+          month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+        });
+      }
+    }
+    return str;
+  }
+
+  function trackingEventTimestamp(event) {
+    const raw = event.occurred_at || event.time_text || '';
+    const parsed = Date.parse(raw);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  function mockTrackingData(data) {
+    const history = data.history || {};
+    const events = Object.entries(history)
+      .filter(([, entry]) => entry && entry.time)
+      .map(([status, entry]) => ({
+        id: status,
+        status,
+        description: entry.desc || '',
+        time_text: entry.time,
+        occurred_at: null,
+      }));
+    return { ...data, events, last_updated: events.length ? events[events.length - 1].time_text : null };
+  }
+
+  function renderTrackingEvents(data) {
+    const events = Array.isArray(data.events) ? data.events : [];
+    const wrap = getEl('tracking-events-wrap');
+    const list = getEl('tracking-events');
+    const count = getEl('res-event-count');
+    if (!wrap || !list) return;
+    if (!events.length) {
+      wrap.classList.add('hidden');
+      list.innerHTML = '';
+      if (count) count.innerText = '';
+      return;
+    }
+
+    const sorted = [...events].sort((a, b) =>
+      trackingEventTimestamp(b) - trackingEventTimestamp(a)
+    );
+    wrap.classList.remove('hidden');
+    if (count) count.innerText = `${events.length} event${events.length === 1 ? '' : 's'}`;
+    list.innerHTML = sorted.map((event, index) => {
+      const status = String(event.status || 'update');
+      const pill = STATUS_PILL[status] || 'bg-slate-100 text-slate-600';
+      const when = event.time_text || formatTrackingTime(event.occurred_at) || '—';
+      return `<div class="flex gap-3 items-start rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+        <span class="mt-1.5 w-2 h-2 rounded-full ${index === 0 ? 'bg-blue-600' : 'bg-slate-300'} flex-shrink-0"></span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${pill}">${escHtml(status)}</span>
+            <span class="text-[11px] font-semibold text-slate-400">${escHtml(when)}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1 leading-relaxed">${escHtml(event.description || 'No description provided.')}</p>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function handleTracking() {
     const input = getEl('tracking-input');
     const trackingId = (input.value || '').trim().toUpperCase();
     input.value = trackingId;
@@ -1136,11 +1220,17 @@ window.NexusApp = (function() {
     const errorEl = getEl('tracking-error');
     const loadingEl = getEl('tracking-loading');
 
-    if (!trackingId) {
-      errorEl.querySelector('#error-text').innerText = 'Enter a tracking ID.';
-      errorEl.classList.remove('hidden');
-      resultsEl.classList.add('hidden');
+    const showError = (message) => {
       if (loadingEl) loadingEl.classList.add('hidden');
+      resultsEl.classList.add('hidden');
+      const text = errorEl.querySelector('#error-text');
+      if (text) text.innerText = message;
+      errorEl.classList.remove('hidden');
+    };
+
+    if (!trackingId) { showError('Enter a tracking ID.'); return; }
+    if (!/^NX-\d{8}$/.test(trackingId)) {
+      showError('Invalid tracking ID. Use the format NX-12345678.');
       return;
     }
 
@@ -1148,64 +1238,73 @@ window.NexusApp = (function() {
     errorEl.classList.add('hidden');
     resultsEl.classList.add('hidden');
 
-    const fallback = () => {
+    const res = await apiRequest('GET', `/track/${trackingId}`);
+    if (res.ok && res.data) {
       if (loadingEl) loadingEl.classList.add('hidden');
-      if (mockDatabase[trackingId]) {
-        const data = mockDatabase[trackingId];
-        errorEl.classList.add('hidden');
-        displayTrackingResult(data);
-      } else {
-        errorEl.querySelector('#error-text').innerText = 'Shipment not found. Try NX-84729104';
-        errorEl.classList.remove('hidden');
+      errorEl.classList.add('hidden');
+      displayTrackingResult(res.data);
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', `#track/${trackingId}`);
       }
-    };
-
-    apiCall('GET', `/track/${trackingId}`).then(apiData => {
-      if (apiData) {
-        if (loadingEl) loadingEl.classList.add('hidden');
-        errorEl.classList.add('hidden');
-        displayTrackingResult(apiData);
-        return;
-      }
-      setTimeout(fallback, 400);
-    }).catch(() => {
-      setTimeout(fallback, 400);
-    });
-
-    if (!apiAvailable) {
-      setTimeout(fallback, 400);
+      return;
     }
+
+    if (res.status === 0 && mockDatabase[trackingId]) {
+      if (loadingEl) loadingEl.classList.add('hidden');
+      errorEl.classList.add('hidden');
+      displayTrackingResult(mockTrackingData(mockDatabase[trackingId]));
+      return;
+    }
+
+    showError(res.message || 'Shipment not found. Please verify the ID.');
   }
 
   function displayTrackingResult(data) {
-    getEl('res-id').innerText = data.tracking_id;
-    getEl('res-eta').innerText = data.status === 'cancelled' ? 'Cancelled' : data.estimated_delivery;
-    getEl('res-eta').style.color = data.status === 'cancelled' ? '#dc2626' : '';
-    getEl('res-route').innerText = data.route;
+    const status = data.status || 'created';
+    const cancelled = status === 'cancelled';
 
-    STATUS_ORDER.forEach(step => {
+    getEl('res-id').innerText = data.tracking_id || '';
+    getEl('res-eta').innerText = cancelled ? 'Cancelled' : (data.estimated_delivery || '—');
+    getEl('res-eta').style.color = cancelled ? '#dc2626' : '';
+    getEl('res-route').innerText = data.route || [data.origin, data.destination].filter(Boolean).join(' → ');
+
+    const statusEl = getEl('res-status');
+    if (statusEl) {
+      statusEl.innerText = status;
+      statusEl.className = `inline-flex mt-2 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full ${STATUS_PILL[status] || 'bg-slate-100 text-slate-600'}`;
+    }
+    const updatedEl = getEl('res-updated');
+    if (updatedEl) {
+      updatedEl.innerText = data.last_updated ? `Last updated ${formatTrackingTime(data.last_updated)}` : '';
+    }
+
+    const history = data.history || {};
+    const currentIndex = STATUS_ORDER.indexOf(status);
+    STATUS_ORDER.forEach((step, index) => {
       const dot = getEl(`dot-${step}`);
       const core = getEl(`core-${step}`);
       const title = getEl(`title-${step}`);
       const desc = getEl(`desc-${step}`);
       const timeEl = getEl(`time-${step}`);
+      if (!dot || !core || !title || !desc || !timeEl) return;
+
+      const meta = STEP_META[step];
+      const entry = history[step] || null;
+      const hasEvent = Boolean(entry && entry.time);
+      const reached = !cancelled && (currentIndex >= 0 ? index <= currentIndex : hasEvent);
+      const active = hasEvent || reached;
+
       dot.className = "w-7 h-7 rounded-full bg-slate-100 flex-shrink-0 flex items-center justify-center z-10 ring-4 ring-white transition-all duration-500";
       core.className = "w-2.5 h-2.5 rounded-full bg-slate-300 transition-all duration-500";
       title.className = "font-bold text-slate-400 text-sm transition-colors duration-500";
       desc.className = "text-xs text-slate-400 leading-relaxed transition-colors duration-500";
       timeEl.className = "text-[11px] font-semibold text-slate-400";
+      title.innerText = meta.title;
+      desc.innerText = meta.desc;
       timeEl.innerText = "\u2014";
       dot.classList.remove('timeline-dot-active');
-    });
 
-    let active = data.status !== 'cancelled';
-    for (const step of STATUS_ORDER) {
       if (active) {
-        const dot = getEl(`dot-${step}`);
-        const core = getEl(`core-${step}`);
-        const title = getEl(`title-${step}`);
-        const desc = getEl(`desc-${step}`);
-        const timeEl = getEl(`time-${step}`);
         dot.classList.remove('bg-slate-100');
         dot.classList.add('bg-blue-50');
         core.classList.remove('bg-slate-300');
@@ -1213,17 +1312,19 @@ window.NexusApp = (function() {
         title.className = "font-bold text-slate-900 text-sm transition-colors duration-500";
         desc.className = "text-xs text-slate-600 leading-relaxed transition-colors duration-500";
         timeEl.className = "text-[11px] font-bold text-blue-600";
-        const h = data.history && data.history[step];
-        timeEl.innerText = h ? (h.time || "Pending") : "Pending";
-        if (step === data.status) dot.classList.add('timeline-dot-active');
+        timeEl.innerText = hasEvent ? formatTrackingTime(entry.time) : 'Pending';
+        if (hasEvent && entry.desc) desc.innerText = entry.desc;
+        if (step === status) dot.classList.add('timeline-dot-active');
       }
-      if (step === data.status) active = false;
-    }
+    });
+
+    renderTrackingEvents(data);
 
     const resultsEl = getEl('tracking-results');
     resultsEl.classList.remove('hidden');
     STATUS_ORDER.forEach((s, i) => {
       const el = getEl(`step-${s}`);
+      if (!el) return;
       el.classList.remove('animate-step-in');
       void el.offsetWidth;
       el.classList.add('animate-step-in');

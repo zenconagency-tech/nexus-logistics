@@ -62,16 +62,21 @@ const seedShipments = async () => {
       const shipment = await Shipments.create(s);
       if (shipment) {
         const statusOrder = ['created', 'pickup', 'transit', 'delivered'];
+        const descriptions = {
+          created: 'Shipment label created. Awaiting pickup.',
+          pickup: 'Handed over to NEXUS courier at origin facility.',
+          transit: 'Moving through regional sorting infrastructure.',
+          delivered: 'Package signed for at delivery address.',
+        };
+        const currentIndex = statusOrder.indexOf(s.status);
         const now = new Date();
-        for (let i = 0; i < statusOrder.length; i++) {
-          const time = i <= statusOrder.indexOf(s.status)
-            ? new Date(now.getTime() - (statusOrder.length - i) * 86400000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-            : null;
+        for (let i = 0; i <= currentIndex; i++) {
+          const occurred = new Date(now.getTime() - (currentIndex - i + 1) * 86400000);
           await Shipments.upsertEvent({
             shipment_id: shipment.id, status: statusOrder[i],
-            time_text: time,
-            description: '',
-            occurred_at: time ? new Date(now.getTime() - (statusOrder.length - i) * 86400000).toISOString() : now.toISOString(),
+            time_text: occurred.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+            description: descriptions[statusOrder[i]],
+            occurred_at: occurred.toISOString(),
           });
         }
       }

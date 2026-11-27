@@ -3,12 +3,30 @@ const { Admin, Shipments, SiteSettings } = require('../models');
 const { hashPassword, comparePassword } = require('../utils/password');
 const { signToken } = require('../utils/tokens');
 const { sendOk, HttpError } = require('../utils/http');
-const { generateTrackingId, normalizeTrackingId } = require('../utils/ids');
+const { generateTrackingId, normalizeTrackingId, isValidTrackingId } = require('../utils/ids');
 const { sendMail, templates } = require('../utils/email');
 
 const ADMIN_COOKIE = config.jwt.adminCookieName;
 const STATUS_ORDER = ['created', 'pickup', 'transit', 'delivered'];
 const VALID_STATUSES = [...STATUS_ORDER, 'cancelled'];
+const EDITABLE_SHIPMENT_FIELDS = [
+  'status',
+  'origin',
+  'origin_address',
+  'destination',
+  'destination_address',
+  'weight',
+  'route',
+  'service_tier',
+  'estimated_delivery',
+  'recipient_name',
+  'recipient_email',
+  'recipient_phone',
+  'package_type',
+  'declared_value',
+  'notes',
+  'user_id',
+];
 
 const setAdminCookie = (res, token) => {
   res.cookie(ADMIN_COOKIE, token, {
@@ -91,7 +109,11 @@ module.exports = {
 
   async createShipment(req, res) {
     const body = req.body || {};
-    const trackingId = body.tracking_id ? normalizeTrackingId(body.tracking_id) : await uniqueTrackingId();
+    const requestedId = body.tracking_id ? normalizeTrackingId(body.tracking_id) : '';
+    if (requestedId && !isValidTrackingId(requestedId)) {
+      throw new HttpError(400, 'Invalid tracking ID format. Use NX-12345678.');
+    }
+    const trackingId = requestedId || await uniqueTrackingId();
     const status = VALID_STATUSES.includes(body.status) ? body.status : 'created';
 
     const existing = await Shipments.findByTrackingId(trackingId);
@@ -135,10 +157,11 @@ module.exports = {
 
   async updateShipment(req, res) {
     const { id } = req.params;
-    const updates = { ...req.body };
-    delete updates.id;
-    delete updates.tracking_id;
-    delete updates.status_description;
+    const body = req.body || {};
+    const updates = {};
+    for (const field of EDITABLE_SHIPMENT_FIELDS) {
+      if (body[field] !== undefined) updates[field] = body[field];
+    }
 
     const shipment = await Shipments.findById(id);
     if (!shipment) throw new HttpError(404, 'Shipment not found');
@@ -146,11 +169,25 @@ module.exports = {
     if (updates.status && !VALID_STATUSES.includes(updates.status)) {
       throw new HttpError(400, 'Invalid shipment status');
     }
+    if (updates.weight !== undefined) {
+      const weight = Number(updates.weight);
+      if (!Number.isFinite(weight) || weight < 0) throw new HttpError(400, 'Weight must be a valid number');
+      updates.weight = weight;
+    }
+    if (updates.declared_value !== undefined) {
+      if (updates.declared_value === '' || updates.declared_value === null) {
+        updates.declared_value = null;
+      } else {
+        const declared = Number(updates.declared_value);
+        if (!Number.isFinite(declared) || declared < 0) throw new HttpError(400, 'Declared value must be a valid number');
+        updates.declared_value = declared;
+      }
+    }
 
     const updated = await Shipments.update(id, updates);
 
     if (updates.status && updates.status !== shipment.status) {
-      const description = req.body.status_description || `Status updated to ${updates.status}`;
+      const description = body.status_description || `Status updated to ${updates.status}`;
       await Shipments.upsertEvent({
         shipment_id: id,
         status: updates.status,
@@ -208,10 +245,14 @@ module.exports = {
 
     const { status, time_text, description, occurred_at } = req.body || {};
     if (!status || typeof status !== 'string') throw new HttpError(400, 'Event status is required');
+    if (status.trim().length > 40) throw new HttpError(400, 'Event status is too long');
+    if (occurred_at && Number.isNaN(Date.parse(occurred_at))) {
+      throw new HttpError(400, 'Event occurred_at must be a valid date');
+    }
 
     const event = await Shipments.upsertEvent({
       shipment_id: id,
-      status,
+      status: status.trim(),
       time_text: time_text || new Date().toLocaleString('en-US'),
       description: description || '',
       occurred_at: occurred_at || new Date().toISOString(),
@@ -229,10 +270,21 @@ module.exports = {
     if (!event || event.shipment_id !== id) { throw new HttpError(404, 'Timeline event not found'); }
 
     const updates = {};
-    if (req.body.status !== undefined) updates.status = req.body.status;
+    if (req.body.status !== undefined) {
+      if (typeof req.body.status !== 'string' || !req.body.status.trim()) {
+        throw new HttpError(400, 'Event status is required');
+      }
+      if (req.body.status.trim().length > 40) throw new HttpError(400, 'Event status is too long');
+      updates.status = req.body.status.trim();
+    }
     if (req.body.time_text !== undefined) updates.time_text = req.body.time_text;
     if (req.body.description !== undefined) updates.description = req.body.description;
-    if (req.body.occurred_at !== undefined) updates.occurred_at = req.body.occurred_at;
+    if (req.body.occurred_at !== undefined) {
+      if (req.body.occurred_at && Number.isNaN(Date.parse(req.body.occurred_at))) {
+        throw new HttpError(400, 'Event occurred_at must be a valid date');
+      }
+      updates.occurred_at = req.body.occurred_at || null;
+    }
 
     const updated = await Shipments.updateEvent(eventId, updates);
     return sendOk(res, updated, 'Timeline event updated.');

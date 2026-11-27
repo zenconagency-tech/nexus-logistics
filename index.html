@@ -83,9 +83,9 @@
             </div>
             <div id="tracking-results" class="hidden text-left bg-white border border-slate-200/60 rounded-3xl p-6 md:p-8 card-premium-lg space-y-8 transition-all duration-500 transform translate-y-4 opacity-0">
                 <div class="flex flex-col sm:flex-row justify-between border-b border-slate-100 pb-6 gap-5 sm:gap-4">
-                    <div><p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Tracking Number</p><h3 id="res-id" class="text-base font-extrabold text-slate-900 break-all font-mono tracking-tight"></h3></div>
-                    <div><p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Est. Delivery</p><h3 id="res-eta" class="text-base font-extrabold text-blue-600"></h3></div>
-                    <div><p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Route</p><h3 id="res-route" class="text-base font-extrabold text-slate-900"></h3></div>
+                    <div><p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Tracking Number</p><h3 id="res-id" class="text-base font-extrabold text-slate-900 break-all font-mono tracking-tight"></h3><span id="res-status" class="inline-flex mt-2 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Status</span></div>
+                    <div><p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Est. Delivery</p><h3 id="res-eta" class="text-base font-extrabold text-blue-600"></h3><p id="res-updated" class="text-[11px] font-semibold text-slate-400 mt-1"></p></div>
+                    <div><p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Route</p><h3 id="res-route" class="text-base font-extrabold text-slate-900"></h3><button onclick="NexusApp.handleTracking()" class="mt-2 text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors">Refresh</button></div>
                 </div>
                 <div class="space-y-0 relative">
                     <div class="absolute left-[13px] top-3 bottom-3 w-[2px] bg-slate-200 rounded-full"></div>
@@ -93,6 +93,13 @@
                     <div id="step-pickup" class="flex gap-5 relative py-2.5 animate-step-in" style="animation-delay:100ms"><div class="w-7 h-7 rounded-full bg-slate-100 flex-shrink-0 flex items-center justify-center z-10 ring-4 ring-white transition-all duration-500" id="dot-pickup"><div class="w-2.5 h-2.5 rounded-full bg-slate-300 transition-all duration-500" id="core-pickup"></div></div><div class="space-y-0.5 flex-1"><span class="text-[11px] font-semibold text-slate-400" id="time-pickup">&mdash;</span><h4 class="font-bold text-slate-400 text-sm transition-colors duration-500" id="title-pickup">Picked Up</h4><p class="text-xs text-slate-400 leading-relaxed transition-colors duration-500" id="desc-pickup">Handed over to NEXUS courier.</p></div></div>
                     <div id="step-transit" class="flex gap-5 relative py-2.5 animate-step-in" style="animation-delay:200ms"><div class="w-7 h-7 rounded-full bg-slate-100 flex-shrink-0 flex items-center justify-center z-10 ring-4 ring-white transition-all duration-500" id="dot-transit"><div class="w-2.5 h-2.5 rounded-full bg-slate-300 transition-all duration-500" id="core-transit"></div></div><div class="space-y-0.5 flex-1"><span class="text-[11px] font-semibold text-slate-400" id="time-transit">&mdash;</span><h4 class="font-bold text-slate-400 text-sm transition-colors duration-500" id="title-transit">In Transit</h4><p class="text-xs text-slate-400 leading-relaxed transition-colors duration-500" id="desc-transit">Moving through regional sorting infrastructure.</p></div></div>
                     <div id="step-delivered" class="flex gap-5 relative py-2.5 animate-step-in" style="animation-delay:300ms"><div class="w-7 h-7 rounded-full bg-slate-100 flex-shrink-0 flex items-center justify-center z-10 ring-4 ring-white transition-all duration-500" id="dot-delivered"><div class="w-2.5 h-2.5 rounded-full bg-slate-300 transition-all duration-500" id="core-delivered"></div></div><div class="space-y-0.5 flex-1"><span class="text-[11px] font-semibold text-slate-400" id="time-delivered">&mdash;</span><h4 class="font-bold text-slate-400 text-sm transition-colors duration-500" id="title-delivered">Delivered</h4><p class="text-xs text-slate-400 leading-relaxed transition-colors duration-500" id="desc-delivered">Package signed for at delivery address.</p></div></div>
+                </div>
+                <div id="tracking-events-wrap" class="hidden border-t border-slate-100 pt-6">
+                    <div class="flex items-center justify-between gap-3 mb-4">
+                        <h4 class="font-extrabold text-slate-900 text-sm">Shipment History</h4>
+                        <span id="res-event-count" class="text-[10px] font-bold uppercase tracking-widest text-slate-400"></span>
+                    </div>
+                    <div id="tracking-events" class="space-y-3"></div>
                 </div>
             </div>
         </section>
