@@ -81,6 +81,14 @@ window.NexusApp = (function() {
   let enterprisePricing = {};
   let apiAvailable = true;
 
+  let currentUser = null;
+  let pendingBooking = null;
+  let adminMeta = { total: 0, page: 1, limit: 10, search: '', status: '' };
+  let timelineShipmentId = null;
+  let timelineEvents = [];
+  let activeBooking = null;
+  let currentLabel = null;
+
   function loadJSON(key, fallback) {
     const raw = localStorage.getItem(key);
     if (raw) { try { return JSON.parse(raw); } catch(e) {} }
@@ -145,6 +153,27 @@ window.NexusApp = (function() {
     }
   }
 
+  async function apiRequest(method, path, body) {
+    const opts = { method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    try {
+      const res = await fetch(`${API_BASE}/api${path}`, opts);
+      let json = null;
+      try { json = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        return {
+          ok: false,
+          status: res.status,
+          message: (json && json.message) || 'Request failed',
+          data: json ? json.data : null,
+        };
+      }
+      return { ok: true, status: res.status, data: json ? json.data : null, message: json ? json.message : null };
+    } catch (e) {
+      return { ok: false, status: 0, message: 'Network error. Check your connection.', data: null };
+    }
+  }
+
   function toggleMobileMenu() {
     const menu = document.getElementById('mobile-menu');
     const btn = document.querySelector('[aria-label="Toggle menu"]');
@@ -188,16 +217,160 @@ window.NexusApp = (function() {
     content.classList.add('scale-95');
   }
 
-  function openLoginModal() {
+  function openLoginModal(mode) {
     openModal('Access Portal',
-      `<form id="login-form" class="space-y-4" onsubmit="event.preventDefault(); NexusApp.closeModal(); NexusApp.showToast('Logged in successfully!');">
-        <p class="text-sm text-slate-500 mb-4 font-medium">Sign in to manage your shipments.</p>
-        <input type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" required />
-        <input type="password" placeholder="Password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" required />
-        <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3.5 rounded-xl hover:bg-blue-700 transition-all shadow-sm hover:shadow-md mt-2 tracking-wide">Sign In</button>
-        <p class="text-xs text-center text-slate-400 mt-4 cursor-pointer hover:text-slate-600 font-medium" onclick="event.stopPropagation(); NexusApp.showToast('Password reset link sent.')">Forgot password?</p>
-      </form>`
+      `<div class="flex gap-1 mb-5 bg-slate-100 p-1 rounded-xl">
+        <button id="tab-login" type="button" onclick="NexusApp.setAuthMode('login')" class="flex-1 py-2 rounded-lg text-sm font-bold bg-white text-slate-900 shadow-sm transition-all">Sign In</button>
+        <button id="tab-register" type="button" onclick="NexusApp.setAuthMode('register')" class="flex-1 py-2 rounded-lg text-sm font-bold text-slate-500 hover:text-slate-700 transition-all">Create Account</button>
+      </div>
+      <div id="auth-login-panel" class="space-y-4">
+        <p class="text-sm text-slate-500 font-medium">Sign in to book and manage your shipments.</p>
+        <input id="auth-login-email" type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-login-password" type="password" placeholder="Password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <button type="button" onclick="NexusApp.login()" class="w-full bg-blue-600 text-white font-bold py-3.5 rounded-xl hover:bg-blue-700 transition-all shadow-sm hover:shadow-md tracking-wide">Sign In</button>
+        <p class="text-xs text-center text-slate-400 mt-2 cursor-pointer hover:text-slate-600 font-medium" onclick="event.stopPropagation(); NexusApp.showToast('Password reset is not available yet.')">Forgot password?</p>
+      </div>
+      <div id="auth-register-panel" class="space-y-4 hidden">
+        <p class="text-sm text-slate-500 font-medium">Create an account to start shipping.</p>
+        <input id="auth-reg-name" type="text" placeholder="Full Name" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-reg-email" type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-reg-password" type="password" placeholder="Password (min 8 characters)" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <button type="button" onclick="NexusApp.register()" class="w-full bg-slate-900 text-white font-bold py-3.5 rounded-xl hover:bg-slate-800 transition-all shadow-sm hover:shadow-md tracking-wide">Create Account</button>
+      </div>
+      <p id="auth-error" class="text-red-500 text-xs font-semibold mt-4 hidden"></p>`
     );
+    setAuthMode(mode === 'register' ? 'register' : 'login');
+  }
+
+  function setAuthMode(mode) {
+    const loginPanel = getEl('auth-login-panel');
+    const regPanel = getEl('auth-register-panel');
+    const tabLogin = getEl('tab-login');
+    const tabRegister = getEl('tab-register');
+    if (!loginPanel || !regPanel || !tabLogin || !tabRegister) return;
+
+    const active = 'flex-1 py-2 rounded-lg text-sm font-bold bg-white text-slate-900 shadow-sm transition-all';
+    const idle = 'flex-1 py-2 rounded-lg text-sm font-bold text-slate-500 hover:text-slate-700 transition-all';
+    const isRegister = mode === 'register';
+    loginPanel.classList.toggle('hidden', isRegister);
+    regPanel.classList.toggle('hidden', !isRegister);
+    tabLogin.className = isRegister ? idle : active;
+    tabRegister.className = isRegister ? active : idle;
+    showAuthError('');
+  }
+
+  function showAuthError(message) {
+    const el = getEl('auth-error');
+    if (!el) return;
+    if (!message) {
+      el.classList.add('hidden');
+      el.innerText = '';
+      return;
+    }
+    el.innerText = message;
+    el.classList.remove('hidden');
+  }
+
+  function openPortal() {
+    if (currentUser) openDashboard();
+    else openLoginModal('login');
+  }
+
+  async function login() {
+    const email = (getEl('auth-login-email')?.value || '').trim();
+    const password = getEl('auth-login-password')?.value || '';
+    if (!email || !password) { showAuthError('Enter your email and password.'); return; }
+
+    const res = await apiRequest('POST', '/auth/login', { email, password });
+    if (!res.ok) { showAuthError(res.message); return; }
+
+    currentUser = res.data.user;
+    updateAuthUI();
+    closeModal();
+    showToast(`Welcome back, ${currentUser.full_name || currentUser.email}`);
+    if (pendingBooking) {
+      const booking = pendingBooking;
+      pendingBooking = null;
+      openBookingForm(booking.tier, booking.price, booking);
+    } else {
+      openDashboard();
+    }
+  }
+
+  async function register() {
+    const fullName = (getEl('auth-reg-name')?.value || '').trim();
+    const email = (getEl('auth-reg-email')?.value || '').trim();
+    const password = getEl('auth-reg-password')?.value || '';
+    if (!email || !password) { showAuthError('Enter your email and a password.'); return; }
+    if (password.length < 8) { showAuthError('Password must be at least 8 characters.'); return; }
+
+    const res = await apiRequest('POST', '/auth/register', { email, password, fullName });
+    if (!res.ok) { showAuthError(res.message); return; }
+
+    currentUser = res.data.user;
+    updateAuthUI();
+    closeModal();
+    showToast('Account created. Welcome to NEXUS.');
+    if (pendingBooking) {
+      const booking = pendingBooking;
+      pendingBooking = null;
+      openBookingForm(booking.tier, booking.price, booking);
+    } else {
+      openDashboard();
+    }
+  }
+
+  async function logout() {
+    await apiRequest('POST', '/auth/logout');
+    currentUser = null;
+    updateAuthUI();
+    closeAccountModal();
+    closeModal();
+    showToast('Signed out.');
+  }
+
+  async function loadSession() {
+    const res = await apiRequest('GET', '/auth/me');
+    if (res.ok && res.data?.user) {
+      currentUser = res.data.user;
+      updateAuthUI();
+    }
+  }
+
+  function updateAuthUI() {
+    const label = currentUser ? 'My Account' : 'Access Portal';
+    const desktop = getEl('portal-btn');
+    const mobile = getEl('portal-btn-mobile');
+    if (desktop) {
+      desktop.textContent = label;
+      desktop.onclick = openPortal;
+    }
+    if (mobile) {
+      mobile.textContent = label;
+      mobile.onclick = () => { openPortal(); toggleMobileMenu(); };
+    }
+  }
+
+  function openAccountModal(title, html) {
+    const titleEl = getEl('account-modal-title');
+    const bodyEl = getEl('account-body');
+    const modal = getEl('account-modal');
+    const content = getEl('account-content-container');
+    if (!titleEl || !bodyEl || !modal || !content) return;
+    titleEl.innerText = title;
+    bodyEl.innerHTML = html;
+    modal.classList.remove('opacity-0', 'pointer-events-none');
+    modal.setAttribute('aria-hidden', 'false');
+    content.classList.remove('scale-95');
+  }
+
+  function closeAccountModal() {
+    const modal = getEl('account-modal');
+    const content = getEl('account-content-container');
+    if (!modal || !content) return;
+    modal.classList.add('opacity-0', 'pointer-events-none');
+    modal.setAttribute('aria-hidden', 'true');
+    content.classList.add('scale-95');
   }
 
   function openAdminModal(title, html) {
@@ -243,15 +416,15 @@ window.NexusApp = (function() {
     const username = getEl('admin-username').value.trim();
     const password = getEl('admin-password').value;
 
-    const result = await apiCall('POST', '/admin/login', { username, password });
-    if (result) {
+    const result = await apiRequest('POST', '/admin/login', { username, password });
+    if (result.ok) {
       getEl('admin-login-error').classList.add('hidden');
       setAdminSession(true);
       showAdminDashboard();
       return;
     }
 
-    if (username === adminCredentials.username && password === adminCredentials.password) {
+    if (result.status === 0 && username === adminCredentials.username && password === adminCredentials.password) {
       getEl('admin-login-error').classList.add('hidden');
       setAdminSession(true);
       showAdminDashboard();
@@ -268,33 +441,50 @@ window.NexusApp = (function() {
   }
 
   async function showAdminDashboard() {
-    let statsHtml = '';
-    if (apiAvailable) {
-      const shipments = await apiCall('GET', '/admin/shipments');
-      if (shipments) {
-        mockDatabase = {};
-        shipments.forEach(s => {
-          mockDatabase[s.tracking_id] = {
-            tracking_id: s.tracking_id,
-            status: s.status,
-            service_tier: s.service_tier,
-            estimated_delivery: s.estimated_delivery,
-            route: s.route,
-            origin: s.origin,
-            destination: s.destination,
-            weight: s.weight,
-            id: s.id,
-            history: {}
-          };
-        });
-      }
+    const params = new URLSearchParams();
+    params.set('page', String(adminMeta.page));
+    params.set('limit', String(adminMeta.limit));
+    if (adminMeta.search) params.set('search', adminMeta.search);
+    if (adminMeta.status) params.set('status', adminMeta.status);
+
+    const res = await apiRequest('GET', `/admin/shipments?${params.toString()}`);
+    if (res.status === 401) {
+      setAdminSession(false);
+      showToast('Admin session expired. Please sign in again.');
+      openAdminLogin();
+      return;
     }
+    if (res.ok && res.data) {
+      adminMeta.total = res.data.total || 0;
+      adminMeta.page = res.data.page || adminMeta.page;
+      adminMeta.limit = res.data.limit || adminMeta.limit;
+      mockDatabase = {};
+      (res.data.items || []).forEach(s => {
+        mockDatabase[s.tracking_id] = {
+          tracking_id: s.tracking_id,
+          status: s.status,
+          service_tier: s.service_tier,
+          estimated_delivery: s.estimated_delivery,
+          route: s.route,
+          origin: s.origin,
+          destination: s.destination,
+          weight: s.weight,
+          id: s.id,
+          history: {}
+        };
+      });
+    } else if (res.status === 0) {
+      adminMeta.total = Object.keys(mockDatabase).length;
+    } else {
+      showToast(res.message || 'Could not load shipments.');
+    }
+
     const html = `
       <div class="space-y-8">
         <div class="flex justify-between items-center bg-slate-50 rounded-2xl px-5 py-3 border border-slate-200">
           <div class="flex items-center gap-2.5">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <span class="text-xs font-semibold text-slate-600">${apiAvailable ? 'API Connected' : 'Offline Mode'}</span>
+            <span class="w-2.5 h-2.5 rounded-full ${res.ok ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+            <span class="text-xs font-semibold text-slate-600">${res.ok ? 'API Connected' : 'Offline Mode'}</span>
           </div>
           <button onclick="NexusApp.adminLogout()" class="text-xs font-bold text-red-500 hover:text-red-700 bg-white px-4 py-2 rounded-lg border border-red-200 hover:border-red-300 transition-all">Logout</button>
         </div>
@@ -312,6 +502,123 @@ window.NexusApp = (function() {
         <div id="admin-tab-password" class="admin-tab-content hidden">${renderChangePassword()}</div>
       </div>`;
     openAdminModal('Admin Dashboard', html);
+  }
+
+  function applyAdminFilters() {
+    adminMeta.search = (getEl('admin-search')?.value || '').trim();
+    adminMeta.status = getEl('admin-status-filter')?.value || '';
+    adminMeta.page = 1;
+    showAdminDashboard();
+  }
+
+  function gotoAdminPage(page) {
+    const totalPages = Math.max(1, Math.ceil((adminMeta.total || 0) / adminMeta.limit));
+    adminMeta.page = Math.min(totalPages, Math.max(1, page));
+    showAdminDashboard();
+  }
+
+  function toggleAllParcels(checked) {
+    document.querySelectorAll('.bulk-check').forEach(cb => { cb.checked = checked; });
+  }
+
+  async function bulkUpdateStatus() {
+    const ids = Array.from(document.querySelectorAll('.bulk-check:checked')).map(cb => cb.value).filter(Boolean);
+    const status = getEl('bulk-status')?.value;
+    if (!ids.length) { showToast('Select at least one parcel.'); return; }
+    if (!status) { showToast('Choose a status.'); return; }
+
+    const res = await apiRequest('POST', '/admin/shipments/bulk-status', { ids, status });
+    if (!res.ok) { showToast(res.message); return; }
+    showToast(res.message || 'Shipments updated.');
+    showAdminDashboard();
+  }
+
+  async function openTimelineEditor(trackingId) {
+    const p = mockDatabase[trackingId];
+    await loadTimeline(p?.id || trackingId);
+  }
+
+  async function loadTimeline(shipmentId) {
+    const res = await apiRequest('GET', `/admin/shipments/${shipmentId}`);
+    if (!res.ok) { showToast(res.message); return; }
+    timelineShipmentId = res.data.id;
+    timelineEvents = res.data.events || [];
+    renderTimelineEditor(res.data);
+  }
+
+  function renderTimelineEditor(shipment) {
+    const rows = timelineEvents.map((e, i) => `
+      <div class="border border-slate-200 rounded-xl p-4 space-y-3 bg-white">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Event ${i + 1}</span>
+          <button onclick="NexusApp.deleteTimelineEvent(${i})" class="text-xs text-red-500 hover:text-red-700 font-semibold transition-colors">Delete</button>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <input id="tl-status-${i}" value="${escHtml(e.status || '')}" placeholder="status" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+          <input id="tl-time-${i}" value="${escHtml(e.time_text || '')}" placeholder="time text" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+        </div>
+        <textarea id="tl-desc-${i}" placeholder="Description" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm min-h-[64px]">${escHtml(e.description || '')}</textarea>
+        <button onclick="NexusApp.saveTimelineEvent(${i})" class="text-xs font-bold bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-all">Save event</button>
+      </div>`).join('');
+
+    const html = `
+      <div class="space-y-6">
+        <div>
+          <h3 class="font-extrabold text-lg">Timeline: <span class="font-mono text-blue-600">${escHtml(shipment.tracking_id)}</span></h3>
+          <p class="text-xs text-slate-500 mt-1">Current status: <span class="font-semibold capitalize">${escHtml(shipment.status)}</span>. Edits appear on the public tracking page immediately.</p>
+        </div>
+        <div class="space-y-3">${rows || '<p class="text-sm text-slate-400">No events yet.</p>'}</div>
+        <div class="border-t border-slate-200 pt-5 space-y-3">
+          <h4 class="font-bold text-sm">Add event</h4>
+          <div class="grid grid-cols-2 gap-3">
+            <input id="tl-new-status" placeholder="status (e.g. pickup)" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+            <input id="tl-new-time" placeholder="time text (e.g. Nov 27 3:00 PM)" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+          </div>
+          <textarea id="tl-new-desc" placeholder="Description" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm min-h-[64px]"></textarea>
+          <button onclick="NexusApp.addTimelineEvent()" class="text-xs font-bold bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 transition-all">Add event</button>
+        </div>
+        <button onclick="NexusApp.showAdminDashboard()" class="text-sm font-semibold text-slate-500 hover:text-slate-800 transition-colors">&larr; Back to parcels</button>
+      </div>`;
+    openAdminModal('Timeline Editor', html);
+  }
+
+  async function saveTimelineEvent(index) {
+    const event = timelineEvents[index];
+    if (!event) return;
+    const status = getEl(`tl-status-${index}`)?.value || '';
+    const time_text = getEl(`tl-time-${index}`)?.value || '';
+    const description = getEl(`tl-desc-${index}`)?.value || '';
+    if (!status) { showToast('Event status is required.'); return; }
+
+    const res = await apiRequest('PUT', `/admin/shipments/${timelineShipmentId}/events/${event.id}`, {
+      status, time_text, description,
+    });
+    if (!res.ok) { showToast(res.message); return; }
+    showToast('Event updated.');
+    loadTimeline(timelineShipmentId);
+  }
+
+  async function addTimelineEvent() {
+    const status = (getEl('tl-new-status')?.value || '').trim();
+    const time_text = (getEl('tl-new-time')?.value || '').trim();
+    const description = (getEl('tl-new-desc')?.value || '').trim();
+    if (!status) { showToast('Event status is required.'); return; }
+
+    const res = await apiRequest('POST', `/admin/shipments/${timelineShipmentId}/events`, {
+      status, time_text, description,
+    });
+    if (!res.ok) { showToast(res.message); return; }
+    showToast('Event added.');
+    loadTimeline(timelineShipmentId);
+  }
+
+  async function deleteTimelineEvent(index) {
+    const event = timelineEvents[index];
+    if (!event) return;
+    const res = await apiRequest('DELETE', `/admin/shipments/${timelineShipmentId}/events/${event.id}`);
+    if (!res.ok) { showToast(res.message); return; }
+    showToast('Event deleted.');
+    loadTimeline(timelineShipmentId);
   }
 
   function switchAdminTab(tab) {
@@ -335,27 +642,50 @@ window.NexusApp = (function() {
     for (const id of ids) {
       const p = mockDatabase[id];
       rows += `<tr class="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
+        <td class="py-3 px-3"><input type="checkbox" class="bulk-check" value="${escHtml(p.id || '')}" /></td>
         <td class="py-3 px-3 text-sm font-mono font-semibold">${escHtml(p.tracking_id)}</td>
         <td class="py-3 px-3 text-sm font-semibold capitalize">
-          <span class="${STATUS_BADGE[p.status] || 'text-slate-500'}">${p.status}</span>
+          <span class="${STATUS_BADGE[p.status] || 'text-slate-500'}">${escHtml(p.status)}</span>
         </td>
         <td class="py-3 px-3 text-sm">${escHtml(p.origin || '-')} → ${escHtml(p.destination || '-')}</td>
         <td class="py-3 px-3 text-sm">${p.weight ? p.weight + ' kg' : '-'}</td>
-        <td class="py-3 px-3 text-sm">
+        <td class="py-3 px-3 text-sm whitespace-nowrap">
           <button onclick="NexusApp.editParcel('${p.tracking_id}')" class="text-blue-600 hover:text-blue-800 font-semibold mr-3 transition-colors">Edit</button>
+          <button onclick="NexusApp.openTimelineEditor('${p.tracking_id}')" class="text-slate-600 hover:text-slate-900 font-semibold mr-3 transition-colors">Timeline</button>
           <button onclick="NexusApp.deleteParcel('${p.tracking_id}')" class="text-red-500 hover:text-red-700 font-semibold transition-colors">Delete</button>
         </td>
       </tr>`;
     }
+
+    const statusFilterOptions = ['', 'created', 'pickup', 'transit', 'delivered', 'cancelled']
+      .map((s) => `<option value="${s}" ${adminMeta.status === s ? 'selected' : ''}>${s ? s.charAt(0).toUpperCase() + s.slice(1) : 'All statuses'}</option>`)
+      .join('');
+    const bulkStatusOptions = ['created', 'pickup', 'transit', 'delivered', 'cancelled']
+      .map((s) => `<option value="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</option>`)
+      .join('');
+    const totalPages = Math.max(1, Math.ceil((adminMeta.total || 0) / adminMeta.limit));
+
     return `
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="font-extrabold text-lg">All Parcels <span class="text-slate-400 font-medium">(${ids.length})</span></h3>
-        <button onclick="NexusApp.switchAdminTab('add')" class="text-xs font-bold bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-all">+ Add New</button>
+      <div class="space-y-4 mb-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="admin-search" value="${escHtml(adminMeta.search || '')}" placeholder="Search tracking, route, recipient..." class="flex-1 min-w-[200px] px-4 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" onkeydown="if(event.key==='Enter'){event.preventDefault();NexusApp.applyAdminFilters();}" />
+          <select id="admin-status-filter" onchange="NexusApp.applyAdminFilters()" class="px-4 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all">${statusFilterOptions}</select>
+          <button onclick="NexusApp.applyAdminFilters()" class="text-xs font-bold bg-slate-900 text-white px-4 py-2.5 rounded-xl hover:bg-slate-800 transition-all">Filter</button>
+        </div>
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <h3 class="font-extrabold text-lg">All Parcels <span class="text-slate-400 font-medium">(${adminMeta.total || ids.length})</span></h3>
+          <div class="flex items-center gap-2 flex-wrap">
+            <select id="bulk-status" class="px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold bg-white">${bulkStatusOptions}</select>
+            <button onclick="NexusApp.bulkUpdateStatus()" class="text-xs font-bold bg-slate-100 text-slate-700 px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-200 transition-all">Apply to selected</button>
+            <button onclick="NexusApp.switchAdminTab('add')" class="text-xs font-bold bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-all">+ Add New</button>
+          </div>
+        </div>
       </div>
       <div class="overflow-x-auto rounded-xl border border-slate-200">
         <table class="w-full text-left">
           <thead>
             <tr class="bg-slate-50 text-[11px] uppercase tracking-widest text-slate-500 font-bold">
+              <th class="py-3 px-3"><input type="checkbox" onchange="NexusApp.toggleAllParcels(this.checked)" /></th>
               <th class="py-3 px-3">ID</th>
               <th class="py-3 px-3">Status</th>
               <th class="py-3 px-3">Route</th>
@@ -363,8 +693,15 @@ window.NexusApp = (function() {
               <th class="py-3 px-3">Actions</th>
             </tr>
           </thead>
-          <tbody>${rows || '<tr><td colspan="5" class="py-10 text-center text-slate-400 font-medium">No parcels found.</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="6" class="py-10 text-center text-slate-400 font-medium">No parcels found.</td></tr>'}</tbody>
         </table>
+      </div>
+      <div class="flex items-center justify-between mt-4">
+        <span class="text-xs font-semibold text-slate-500">Page ${adminMeta.page} of ${totalPages}</span>
+        <div class="flex gap-2">
+          <button onclick="NexusApp.gotoAdminPage(${adminMeta.page - 1})" ${adminMeta.page <= 1 ? 'disabled' : ''} class="text-xs font-bold px-4 py-2 rounded-lg border border-slate-200 ${adminMeta.page <= 1 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-700 hover:bg-slate-50'} transition-all">Previous</button>
+          <button onclick="NexusApp.gotoAdminPage(${adminMeta.page + 1})" ${adminMeta.page >= totalPages ? 'disabled' : ''} class="text-xs font-bold px-4 py-2 rounded-lg border border-slate-200 ${adminMeta.page >= totalPages ? 'text-slate-300 cursor-not-allowed' : 'text-slate-700 hover:bg-slate-50'} transition-all">Next</button>
+        </div>
       </div>`;
   }
 
@@ -372,13 +709,18 @@ window.NexusApp = (function() {
     created: 'text-slate-500',
     pickup: 'text-amber-600',
     transit: 'text-blue-600',
-    delivered: 'text-emerald-600'
+    delivered: 'text-emerald-600',
+    cancelled: 'text-red-500'
   };
 
   function escHtml(str) {
     const div = document.createElement('div');
-    div.appendChild(document.createTextNode(str));
+    div.appendChild(document.createTextNode(str == null ? '' : String(str)));
     return div.innerHTML;
+  }
+
+  function escAttr(str) {
+    return escHtml(str).replace(/"/g, '&quot;');
   }
 
   async function editParcel(id) {
@@ -396,7 +738,7 @@ window.NexusApp = (function() {
         <div class="grid grid-cols-3 gap-4">
           <div><label class="text-[11px] font-bold uppercase tracking-widest text-slate-500">Status</label>
             <select id="edit-status" class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all">
-              ${STATUS_ORDER.map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}
+              ${[...STATUS_ORDER, 'cancelled'].map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}
             </select></div>
           <div><label class="text-[11px] font-bold uppercase tracking-widest text-slate-500">Weight (kg)</label>
             <input id="edit-weight" type="number" step="0.1" min="0" value="${p.weight || ''}" class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
@@ -427,11 +769,11 @@ window.NexusApp = (function() {
       estimated_delivery: getEl('edit-eta').value,
       service_tier: getEl('edit-tier').value,
     };
-    Object.assign(p, updates);
-
-    if (apiAvailable && p.id) {
-      await apiCall('PUT', `/admin/shipments/${p.id}`, updates);
+    if (p.id) {
+      const res = await apiRequest('PUT', `/admin/shipments/${p.id}`, updates);
+      if (!res.ok && res.status !== 0) { showToast(res.message); return; }
     }
+    Object.assign(p, updates);
     saveDB();
     showToast('Parcel updated');
     showAdminDashboard();
@@ -443,8 +785,9 @@ window.NexusApp = (function() {
       `Permanently remove <strong>${escHtml(id)}</strong>?`,
       async () => {
         const p = mockDatabase[id];
-        if (apiAvailable && p && p.id) {
-          await apiCall('DELETE', `/admin/shipments/${p.id}`);
+        if (p && p.id) {
+          const res = await apiRequest('DELETE', `/admin/shipments/${p.id}`);
+          if (!res.ok && res.status !== 0) { showToast(res.message); return; }
         }
         delete mockDatabase[id];
         saveDB();
@@ -474,7 +817,7 @@ window.NexusApp = (function() {
           <div><label class="text-[11px] font-bold uppercase">Tracking ID <span class="text-red-500">*</span></label>
             <input id="add-id" required pattern="^NX-[0-9]{8}$" placeholder="NX-XXXXXXXX" class="w-full px-3 py-2.5 border rounded-xl text-sm" /></div>
           <div><label class="text-[11px] font-bold uppercase">Status</label>
-            <select id="add-status" class="w-full px-3 py-2.5 border rounded-xl text-sm">${STATUS_ORDER.map(s => `<option value="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}</select></div>
+            <select id="add-status" class="w-full px-3 py-2.5 border rounded-xl text-sm">${[...STATUS_ORDER, 'cancelled'].map(s => `<option value="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}</select></div>
         </div>
         <div class="grid grid-cols-3 gap-4">
           <div><label class="text-[11px] font-bold uppercase">Origin</label><input id="add-origin" class="w-full px-3 py-2.5 border rounded-xl text-sm" /></div>
@@ -509,8 +852,16 @@ window.NexusApp = (function() {
     mockDatabase[id] = p;
     saveDB();
 
-    if (apiAvailable) {
-      await apiCall('POST', '/admin/shipments', p);
+    const res = await apiRequest('POST', '/admin/shipments', p);
+    if (!res.ok && res.status !== 0) {
+      delete mockDatabase[id];
+      saveDB();
+      showToast(res.message);
+      return;
+    }
+    if (res.ok && res.data?.id) {
+      p.id = res.data.id;
+      saveDB();
     }
     showToast('Parcel added');
     showAdminDashboard();
@@ -778,7 +1129,9 @@ window.NexusApp = (function() {
 
   // ======================== TRACKING ========================
   function handleTracking() {
-    const trackingId = getEl('tracking-input').value.trim();
+    const input = getEl('tracking-input');
+    const trackingId = (input.value || '').trim().toUpperCase();
+    input.value = trackingId;
     const resultsEl = getEl('tracking-results');
     const errorEl = getEl('tracking-error');
     const loadingEl = getEl('tracking-loading');
@@ -826,7 +1179,8 @@ window.NexusApp = (function() {
 
   function displayTrackingResult(data) {
     getEl('res-id').innerText = data.tracking_id;
-    getEl('res-eta').innerText = data.estimated_delivery;
+    getEl('res-eta').innerText = data.status === 'cancelled' ? 'Cancelled' : data.estimated_delivery;
+    getEl('res-eta').style.color = data.status === 'cancelled' ? '#dc2626' : '';
     getEl('res-route').innerText = data.route;
 
     STATUS_ORDER.forEach(step => {
@@ -844,7 +1198,7 @@ window.NexusApp = (function() {
       dot.classList.remove('timeline-dot-active');
     });
 
-    let active = true;
+    let active = data.status !== 'cancelled';
     for (const step of STATUS_ORDER) {
       if (active) {
         const dot = getEl(`dot-${step}`);
@@ -925,26 +1279,389 @@ window.NexusApp = (function() {
   }
 
   function handleBooking(tier, price) {
-    const origin = getEl('calc-from').value || 'Origin';
-    const dest = getEl('calc-to').value || 'Destination';
-    const weight = getEl('calc-weight').value;
+    const booking = {
+      tier,
+      price,
+      origin: getEl('calc-from').value || '',
+      destination: getEl('calc-to').value || '',
+      weight: getEl('calc-weight').value || '',
+    };
+    if (!currentUser) {
+      pendingBooking = booking;
+      openLoginModal('login');
+      showToast('Sign in to complete your booking.');
+      return;
+    }
+    openBookingForm(tier, price, booking);
+  }
+
+  function openBookingForm(tier, price, booking) {
+    activeBooking = { ...booking, tier, price };
     openModal('Confirm Booking',
-      `<div class="space-y-5">
-        <div class="bg-blue-50 rounded-2xl p-5 border border-blue-100 flex justify-between items-center gap-4 flex-wrap">
+      `<div class="space-y-4">
+        <div class="bg-blue-50 rounded-2xl p-4 border border-blue-100 flex justify-between items-center gap-4 flex-wrap">
           <div>
             <p class="text-xs font-bold text-blue-600 uppercase tracking-widest">${escHtml(tier)}</p>
-            <p class="text-sm font-semibold text-slate-700 mt-1">${escHtml(origin)} &rarr; ${escHtml(dest)}</p>
-            <p class="text-xs text-slate-500 mt-0.5">Weight: ${weight} kg</p>
+            <p class="text-sm font-semibold text-slate-700 mt-1">${escHtml(booking.origin || 'Origin')} &rarr; ${escHtml(booking.destination || 'Destination')}</p>
+            <p class="text-xs text-slate-500 mt-0.5">Estimated charge: ${escHtml(price)}</p>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900">${price}</div>
         </div>
-        <div class="space-y-3">
-          <label class="text-[11px] font-bold uppercase text-slate-500">Contact Email</label>
-          <input id="booking-email" type="email" placeholder="receipts@company.com" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Origin</label>
+            <input id="bk-origin" value="${escAttr(booking.origin)}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Destination</label>
+            <input id="bk-destination" value="${escAttr(booking.destination)}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
         </div>
-        <button onclick="NexusApp.closeModal(); NexusApp.showToast('Routing booked!')" class="w-full bg-slate-900 text-white font-bold py-3.5 rounded-xl hover:bg-slate-800 transition-all shadow-sm hover:shadow-md tracking-wide">Confirm &amp; Generate Label</button>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Weight (kg)</label>
+            <input id="bk-weight" type="number" step="0.1" min="0.1" value="${escAttr(booking.weight)}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Package type</label>
+            <input id="bk-package-type" placeholder="Box, envelope..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold uppercase text-slate-500">Pickup address</label>
+          <input id="bk-origin-address" placeholder="Street, city, postal code" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        <div><label class="text-[10px] font-bold uppercase text-slate-500">Delivery address</label>
+          <input id="bk-destination-address" placeholder="Street, city, postal code" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Recipient name</label>
+            <input id="bk-recipient-name" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Recipient phone</label>
+            <input id="bk-recipient-phone" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold uppercase text-slate-500">Recipient email <span class="normal-case text-slate-400">(for updates)</span></label>
+          <input id="bk-recipient-email" type="email" placeholder="recipient@email.com" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Declared value ($)</label>
+            <input id="bk-declared-value" type="number" min="0" step="0.01" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Notes</label>
+            <input id="bk-notes" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        </div>
+        <p id="booking-error" class="text-red-500 text-xs font-semibold hidden"></p>
+        <button onclick="NexusApp.submitBooking()" class="w-full bg-slate-900 text-white font-bold py-3.5 rounded-xl hover:bg-slate-800 transition-all shadow-sm hover:shadow-md tracking-wide">Confirm &amp; Generate Label</button>
       </div>`
     );
+  }
+
+  function readBookingFields() {
+    return {
+      origin: (getEl('bk-origin')?.value || '').trim(),
+      destination: (getEl('bk-destination')?.value || '').trim(),
+      weight: parseFloat(getEl('bk-weight')?.value),
+      origin_address: (getEl('bk-origin-address')?.value || '').trim(),
+      destination_address: (getEl('bk-destination-address')?.value || '').trim(),
+      recipient_name: (getEl('bk-recipient-name')?.value || '').trim(),
+      recipient_phone: (getEl('bk-recipient-phone')?.value || '').trim(),
+      recipient_email: (getEl('bk-recipient-email')?.value || '').trim(),
+      package_type: (getEl('bk-package-type')?.value || '').trim(),
+      declared_value: getEl('bk-declared-value')?.value,
+      notes: (getEl('bk-notes')?.value || '').trim(),
+    };
+  }
+
+  function bookingError(message) {
+    const el = getEl('booking-error');
+    if (!el) { showToast(message); return; }
+    if (!message) { el.classList.add('hidden'); el.innerText = ''; return; }
+    el.innerText = message;
+    el.classList.remove('hidden');
+  }
+
+  async function submitBooking() {
+    const fields = readBookingFields();
+    if (!fields.origin || !fields.destination) { bookingError('Origin and destination are required.'); return; }
+    if (!Number.isFinite(fields.weight) || fields.weight <= 0) { bookingError('Enter a valid weight.'); return; }
+
+    const payload = { ...fields, service_tier: activeBooking?.tier || 'Standard Flow' };
+    const res = await apiRequest('POST', '/shipments', payload);
+    if (!res.ok) { bookingError(res.message); return; }
+
+    activeBooking = null;
+    const label = res.data.label;
+    const input = getEl('tracking-input');
+    if (input) input.value = label.tracking_id;
+    showToast(`Booked. Tracking ID ${label.tracking_id}`);
+    openLabelFromData(label);
+  }
+
+  async function openDashboard() {
+    if (!currentUser) { openLoginModal('login'); return; }
+
+    const res = await apiRequest('GET', '/shipments?limit=100');
+    if (!res.ok) {
+      if (res.status === 401) { currentUser = null; updateAuthUI(); openLoginModal('login'); return; }
+      showToast(res.message);
+      return;
+    }
+
+    const items = res.data.items || [];
+    const rows = items.map((s) => {
+      const canCancel = s.status !== 'delivered' && s.status !== 'cancelled';
+      return `<div class="border border-slate-200 rounded-2xl p-4 space-y-3 bg-white">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <p class="font-mono font-extrabold text-slate-900">${escHtml(s.tracking_id)}</p>
+            <p class="text-xs text-slate-500 mt-0.5">${escHtml(s.origin || '-')} &rarr; ${escHtml(s.destination || '-')}</p>
+          </div>
+          <span class="text-xs font-bold capitalize ${STATUS_BADGE[s.status] || 'text-slate-500'}">${escHtml(s.status)}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs text-slate-600">
+          <p><span class="text-slate-400 font-semibold">Service:</span> ${escHtml(s.service_tier || '-')}</p>
+          <p><span class="text-slate-400 font-semibold">Weight:</span> ${s.weight ? s.weight + ' kg' : '-'}</p>
+          <p class="col-span-2"><span class="text-slate-400 font-semibold">ETA:</span> ${escHtml(s.estimated_delivery || '-')}</p>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button onclick="NexusApp.trackShipment('${escAttr(s.tracking_id)}')" class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-all">Track</button>
+          <button onclick="NexusApp.viewLabel('${escAttr(s.id)}')" class="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-all">Label</button>
+          ${canCancel ? `<button onclick="NexusApp.cancelShipment('${escAttr(s.id)}')" class="text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-all">Cancel</button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+
+    openAccountModal('My Shipments', `
+      <div class="space-y-6">
+        <div class="flex items-center justify-between gap-3 flex-wrap bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3">
+          <div>
+            <p class="text-sm font-bold text-slate-900">${escHtml(currentUser.full_name || currentUser.email)}</p>
+            <p class="text-xs text-slate-500">${escHtml(currentUser.email)}</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="NexusApp.openNewShipmentForm()" class="text-xs font-bold bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-all">+ New Shipment</button>
+            <button onclick="NexusApp.logout()" class="text-xs font-bold text-red-500 bg-white border border-red-200 px-4 py-2 rounded-lg hover:border-red-300 transition-all">Sign out</button>
+          </div>
+        </div>
+        <div class="space-y-3">
+          ${rows || '<div class="text-center py-12 border border-dashed border-slate-200 rounded-2xl"><p class="text-sm font-semibold text-slate-500">No shipments yet.</p><p class="text-xs text-slate-400 mt-1">Book your first shipment to get started.</p></div>'}
+        </div>
+      </div>`);
+  }
+
+  function openNewShipmentForm() {
+    openAccountModal('New Shipment', `
+      <form onsubmit="event.preventDefault(); NexusApp.createShipment()" class="space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Origin *</label>
+            <input id="ns-origin" placeholder="City, country" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Destination *</label>
+            <input id="ns-destination" placeholder="City, country" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold uppercase text-slate-500">Pickup address</label>
+          <input id="ns-origin-address" placeholder="Street, city, postal code" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        <div><label class="text-[10px] font-bold uppercase text-slate-500">Delivery address</label>
+          <input id="ns-destination-address" placeholder="Street, city, postal code" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Weight (kg) *</label>
+            <input id="ns-weight" type="number" step="0.1" min="0.1" value="1.0" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Service</label>
+            <select id="ns-service" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all">
+              <option value="Economy Route">Economy Route</option>
+              <option value="Standard Flow" selected>Standard Flow</option>
+              <option value="Express Priority">Express Priority</option>
+            </select></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Recipient name</label>
+            <input id="ns-recipient-name" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Recipient phone</label>
+            <input id="ns-recipient-phone" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Recipient email</label>
+            <input id="ns-recipient-email" type="email" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Package type</label>
+            <input id="ns-package-type" placeholder="Box, envelope..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Declared value ($)</label>
+            <input id="ns-declared-value" type="number" min="0" step="0.01" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+          <div><label class="text-[10px] font-bold uppercase text-slate-500">Notes</label>
+            <input id="ns-notes" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" /></div>
+        </div>
+        <p id="ns-error" class="text-red-500 text-xs font-semibold hidden"></p>
+        <div class="flex gap-3 pt-1">
+          <button type="button" onclick="NexusApp.openDashboard()" class="px-5 py-3 rounded-xl text-sm font-semibold border border-slate-200 hover:bg-slate-50 transition-all">Back</button>
+          <button type="submit" class="flex-1 bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition-all shadow-sm">Create shipment</button>
+        </div>
+      </form>`);
+  }
+
+  function newShipmentError(message) {
+    const el = getEl('ns-error');
+    if (!el) { showToast(message); return; }
+    if (!message) { el.classList.add('hidden'); el.innerText = ''; return; }
+    el.innerText = message;
+    el.classList.remove('hidden');
+  }
+
+  async function createShipment() {
+    const fields = {
+      origin: (getEl('ns-origin')?.value || '').trim(),
+      destination: (getEl('ns-destination')?.value || '').trim(),
+      origin_address: (getEl('ns-origin-address')?.value || '').trim(),
+      destination_address: (getEl('ns-destination-address')?.value || '').trim(),
+      weight: parseFloat(getEl('ns-weight')?.value),
+      service_tier: getEl('ns-service')?.value || 'Standard Flow',
+      recipient_name: (getEl('ns-recipient-name')?.value || '').trim(),
+      recipient_phone: (getEl('ns-recipient-phone')?.value || '').trim(),
+      recipient_email: (getEl('ns-recipient-email')?.value || '').trim(),
+      package_type: (getEl('ns-package-type')?.value || '').trim(),
+      declared_value: getEl('ns-declared-value')?.value,
+      notes: (getEl('ns-notes')?.value || '').trim(),
+    };
+    if (!fields.origin || !fields.destination) { newShipmentError('Origin and destination are required.'); return; }
+    if (!Number.isFinite(fields.weight) || fields.weight <= 0) { newShipmentError('Enter a valid weight.'); return; }
+
+    const res = await apiRequest('POST', '/shipments', fields);
+    if (!res.ok) { newShipmentError(res.message); return; }
+
+    const label = res.data.label;
+    const input = getEl('tracking-input');
+    if (input) input.value = label.tracking_id;
+    showToast(`Shipment ${label.tracking_id} created.`);
+    openLabelFromData(label);
+  }
+
+  async function cancelShipment(id) {
+    if (!window.confirm('Cancel this shipment? This cannot be undone.')) return;
+    const res = await apiRequest('POST', `/shipments/${id}/cancel`);
+    if (!res.ok) { showToast(res.message); return; }
+    showToast('Shipment cancelled.');
+    openDashboard();
+  }
+
+  async function viewLabel(id) {
+    const res = await apiRequest('GET', `/shipments/${id}/label`);
+    if (!res.ok) { showToast(res.message); return; }
+    openLabelFromData(res.data);
+  }
+
+  function trackShipment(trackingId) {
+    closeAccountModal();
+    const input = getEl('tracking-input');
+    if (input) input.value = trackingId;
+    handleTracking();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function openLabelFromData(label) {
+    currentLabel = label;
+    closeAccountModal();
+    openModal('Shipping Label',
+      `<div class="space-y-4">
+        <div class="border-2 border-slate-900 rounded-xl p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-[10px] font-extrabold tracking-widest text-slate-500">NEXUS LOGISTICS</p>
+              <p class="font-mono text-lg font-extrabold text-slate-900 mt-1">${escHtml(label.tracking_id)}</p>
+              <p class="text-xs font-semibold text-blue-600 mt-1">${escHtml(label.service_tier)}</p>
+            </div>
+            <img src="${escAttr(label.qr)}" alt="Tracking QR" class="w-20 h-20" />
+          </div>
+          <div class="grid grid-cols-2 gap-3 mt-4 text-xs">
+            <div><p class="font-bold uppercase text-slate-400">From</p><p class="font-semibold text-slate-800">${escHtml(label.origin)}</p><p class="text-slate-500">${escHtml(label.origin_address || '')}</p></div>
+            <div><p class="font-bold uppercase text-slate-400">To</p><p class="font-semibold text-slate-800">${escHtml(label.destination)}</p><p class="text-slate-500">${escHtml(label.destination_address || '')}</p></div>
+            <div><p class="font-bold uppercase text-slate-400">Recipient</p><p class="font-semibold text-slate-800">${escHtml(label.recipient_name || '-')}</p><p class="text-slate-500">${escHtml(label.recipient_phone || '')}</p></div>
+            <div><p class="font-bold uppercase text-slate-400">Details</p><p class="font-semibold text-slate-800">${label.weight ? label.weight + ' kg' : '-'} · ${escHtml(label.package_type || 'Parcel')}</p><p class="text-slate-500">ETA: ${escHtml(label.estimated_delivery || '-')}</p></div>
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="NexusApp.downloadLabelPdf()" class="flex-1 bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition-all shadow-sm text-sm">Download PDF</button>
+          <button onclick="NexusApp.printLabel()" class="flex-1 bg-slate-100 text-slate-800 font-bold py-3 rounded-xl hover:bg-slate-200 transition-all text-sm">Print</button>
+        </div>
+        <button onclick="NexusApp.closeModal()" class="w-full text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">Done</button>
+      </div>`);
+  }
+
+  function labelHtml(label) {
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Label ${escHtml(label.tracking_id)}</title>
+      <style>
+        body{font-family:Arial,Helvetica,sans-serif;margin:0;padding:24px;color:#0f172a;}
+        .label{border:3px solid #0f172a;border-radius:12px;padding:20px;max-width:420px;margin:0 auto;}
+        .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;}
+        .brand{font-size:11px;letter-spacing:.18em;color:#64748b;font-weight:700;}
+        .id{font-family:monospace;font-size:22px;font-weight:800;margin-top:6px;}
+        .tier{color:#2563eb;font-size:12px;font-weight:700;margin-top:4px;}
+        .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px;font-size:11px;}
+        .k{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:#94a3b8;font-weight:700;}
+        .v{font-weight:700;margin-top:2px;}
+        .muted{color:#64748b;}
+        img{width:96px;height:96px;}
+      </style></head><body>
+      <div class="label">
+        <div class="top">
+          <div><div class="brand">NEXUS LOGISTICS</div><div class="id">${escHtml(label.tracking_id)}</div><div class="tier">${escHtml(label.service_tier)}</div></div>
+          <img src="${escAttr(label.qr)}" alt="QR" />
+        </div>
+        <div class="grid">
+          <div><div class="k">From</div><div class="v">${escHtml(label.origin)}</div><div class="muted">${escHtml(label.origin_address || '')}</div></div>
+          <div><div class="k">To</div><div class="v">${escHtml(label.destination)}</div><div class="muted">${escHtml(label.destination_address || '')}</div></div>
+          <div><div class="k">Recipient</div><div class="v">${escHtml(label.recipient_name || '-')}</div><div class="muted">${escHtml(label.recipient_phone || '')}</div></div>
+          <div><div class="k">Details</div><div class="v">${label.weight ? label.weight + ' kg' : '-'} · ${escHtml(label.package_type || 'Parcel')}</div><div class="muted">ETA: ${escHtml(label.estimated_delivery || '-')}</div></div>
+        </div>
+      </div>
+      </body></html>`;
+  }
+
+  function downloadLabelPdf() {
+    if (!currentLabel) return;
+    const jsPDFCtor = window.jspdf && window.jspdf.jsPDF;
+    if (!jsPDFCtor) {
+      showToast('PDF library unavailable. Opening print view.');
+      printLabel();
+      return;
+    }
+    const label = currentLabel;
+    const doc = new jsPDFCtor({ unit: 'in', format: [4, 6] });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('NEXUS LOGISTICS', 0.3, 0.4);
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'normal');
+    doc.text('SEND IT. TRACK IT. FORGET ABOUT IT.', 0.3, 0.55);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text(label.tracking_id, 0.3, 0.95);
+    doc.setFontSize(9);
+    doc.setTextColor(37, 99, 235);
+    doc.text(String(label.service_tier || ''), 0.3, 1.12);
+    doc.setTextColor(15, 23, 42);
+    if (label.qr) doc.addImage(label.qr, 'PNG', 2.65, 0.25, 1.1, 1.1);
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text('FROM', 0.3, 1.55);
+    doc.text('TO', 2.05, 1.55);
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text(String(label.origin || ''), 0.3, 1.7);
+    doc.text(String(label.destination || ''), 2.05, 1.7);
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text(String(label.origin_address || ''), 0.3, 1.82, { maxWidth: 1.6 });
+    doc.text(String(label.destination_address || ''), 2.05, 1.82, { maxWidth: 1.6 });
+    doc.setFontSize(7);
+    doc.text('RECIPIENT', 0.3, 2.35);
+    doc.text('DETAILS', 2.05, 2.35);
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text(String(label.recipient_name || '-'), 0.3, 2.5);
+    doc.text(`${label.weight ? label.weight + ' kg' : '-'} / ${label.package_type || 'Parcel'}`, 2.05, 2.5);
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text(String(label.recipient_phone || ''), 0.3, 2.62);
+    doc.text(`ETA: ${label.estimated_delivery || '-'}`, 2.05, 2.62, { maxWidth: 1.6 });
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.03);
+    doc.rect(0.15, 0.15, 3.7, 5.7);
+    doc.save(`nexus-label-${label.tracking_id}.pdf`);
+  }
+
+  function printLabel() {
+    if (!currentLabel) return;
+    const win = window.open('', '_blank', 'width=480,height=760');
+    if (!win) { showToast('Allow pop-ups to print the label.'); return; }
+    win.document.write(labelHtml(currentLabel));
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 500);
   }
 
   // ======================== MAP VISUALIZATION ========================
@@ -973,6 +1690,8 @@ window.NexusApp = (function() {
   // ======================== INIT ========================
   function init() {
     initData();
+    loadSession();
+    updateAuthUI();
 
     apiCall('GET', '/health').then(data => {
       if (data) {
@@ -1005,7 +1724,8 @@ window.NexusApp = (function() {
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (!document.getElementById('admin-modal').classList.contains('opacity-0')) closeAdminModal();
+        if (!document.getElementById('account-modal').classList.contains('opacity-0')) closeAccountModal();
+        else if (!document.getElementById('admin-modal').classList.contains('opacity-0')) closeAdminModal();
         else if (!document.getElementById('enterprise-modal').classList.contains('opacity-0')) closeEnterpriseModal();
         else if (!document.getElementById('global-modal').classList.contains('opacity-0')) closeModal();
       }
@@ -1019,12 +1739,18 @@ window.NexusApp = (function() {
   }
 
   return {
-    init, toggleMobileMenu, showToast, openModal, closeModal, openLoginModal,
+    init, toggleMobileMenu, showToast, openModal, closeModal, openLoginModal, setAuthMode,
+    openPortal, login, register, logout, loadSession, openDashboard, openNewShipmentForm,
+    createShipment, cancelShipment, viewLabel, trackShipment, openLabelFromData,
+    downloadLabelPdf, printLabel, openAccountModal, closeAccountModal,
     openAdminEntry, adminLogin, adminLogout, showAdminDashboard, switchAdminTab,
+    applyAdminFilters, gotoAdminPage, toggleAllParcels, bulkUpdateStatus,
+    openTimelineEditor, saveTimelineEvent, addTimelineEvent, deleteTimelineEvent,
     editParcel, saveParcelEdit, deleteParcel, addParcel, saveSiteSettings,
     changeAdminPassword, savePublicPricing, openEnterpriseDashboard, switchEntTab,
     saveEnterprisePricingForm, closeEnterpriseModal, closeAdminModal,
-    handleTracking, handleBooking, updateWeightDisplay, calculateRates, showConfirmModal, initMap,
+    handleTracking, handleBooking, openBookingForm, submitBooking,
+    updateWeightDisplay, calculateRates, showConfirmModal, initMap,
   };
 })();
 

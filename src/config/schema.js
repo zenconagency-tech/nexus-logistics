@@ -31,11 +31,31 @@ create table if not exists public.shipments (
   estimated_delivery text,
   route text,
   origin text,
+  origin_address text,
   destination text,
+  destination_address text,
   weight numeric(8,2),
+  recipient_name text,
+  recipient_email text,
+  recipient_phone text,
+  package_type text,
+  declared_value numeric(12,2),
+  notes text,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
+
+alter table public.shipments add column if not exists origin_address text;
+alter table public.shipments add column if not exists destination_address text;
+alter table public.shipments add column if not exists recipient_name text;
+alter table public.shipments add column if not exists recipient_email text;
+alter table public.shipments add column if not exists recipient_phone text;
+alter table public.shipments add column if not exists package_type text;
+alter table public.shipments add column if not exists declared_value numeric(12,2);
+alter table public.shipments add column if not exists notes text;
+
+create index if not exists idx_shipments_user_id on public.shipments(user_id);
+create index if not exists idx_shipments_status on public.shipments(status);
 
 create table if not exists public.shipment_events (
   id uuid default gen_random_uuid() primary key,
@@ -45,6 +65,8 @@ create table if not exists public.shipment_events (
   description text,
   occurred_at timestamptz default now()
 );
+
+create index if not exists idx_shipment_events_shipment on public.shipment_events(shipment_id);
 `;
 
 module.exports = { SCHEMA_SQL };

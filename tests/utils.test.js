@@ -61,3 +61,61 @@ describe('http response helpers', () => {
     expect(err.message).toBe('Server error');
   });
 });
+
+describe('barcode utility', () => {
+  const { qrDataUrl, qrSvg } = require('../src/utils/barcode');
+
+  it('generates a PNG data URL for a tracking id', async () => {
+    const url = await qrDataUrl('NX-12345678');
+    expect(url.startsWith('data:image/png;base64,')).toBe(true);
+    expect(url.length).toBeGreaterThan(200);
+  });
+
+  it('generates an SVG string for a tracking id', async () => {
+    const svg = await qrSvg('NX-12345678');
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('</svg>');
+  });
+});
+
+describe('tracking id utility', () => {
+  const ids = require('../src/utils/ids');
+
+  it('generates and validates NX-XXXXXXXX ids', () => {
+    const id = ids.generateTrackingId();
+    expect(id).toMatch(/^NX-\d{8}$/);
+    expect(ids.isValidTrackingId(id)).toBe(true);
+  });
+
+  it('normalizes and rejects malformed tracking ids', () => {
+    expect(ids.normalizeTrackingId(' nx-12345678 ')).toBe('NX-12345678');
+    expect(ids.isValidTrackingId('NX-1234567')).toBe(false);
+    expect(ids.isValidTrackingId('NX-123456789')).toBe(false);
+    expect(ids.isValidTrackingId('AB-12345678')).toBe(false);
+  });
+
+  it('normalizes service tiers', () => {
+    expect(ids.normalizeServiceTier('express')).toBe('Express Priority');
+    expect(ids.normalizeServiceTier('priority air')).toBe('Express Priority');
+    expect(ids.normalizeServiceTier('ground')).toBe('Economy Route');
+    expect(ids.normalizeServiceTier('')).toBe('Standard Flow');
+    expect(ids.normalizeServiceTier('mystery')).toBe('Standard Flow');
+  });
+
+  it('estimates delivery dates by tier', () => {
+    const from = new Date(2026, 0, 1, 12);
+    expect(ids.estimateDelivery('Express Priority', from)).toContain('by 12:00 PM');
+
+    const standard = new Date(from);
+    standard.setDate(standard.getDate() + 2);
+    expect(ids.estimateDelivery('Standard Flow', from)).toBe(
+      standard.toLocaleDateString('en-US', { month: 'long', day: '2-digit', year: 'numeric' })
+    );
+
+    const economy = new Date(from);
+    economy.setDate(economy.getDate() + 5);
+    expect(ids.estimateDelivery('Economy Route', from)).toBe(
+      economy.toLocaleDateString('en-US', { month: 'long', day: '2-digit', year: 'numeric' })
+    );
+  });
+});

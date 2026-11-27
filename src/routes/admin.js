@@ -35,10 +35,14 @@ router.post('/change-password',
   validate, asyncHandler(adminController.changePassword));
 
 router.get('/shipments', asyncHandler(adminController.getShipments));
+router.post('/shipments/bulk-status', asyncHandler(adminController.bulkUpdateStatus));
 router.get('/shipments/:id', asyncHandler(adminController.getShipment));
 router.post('/shipments', asyncHandler(adminController.createShipment));
 router.put('/shipments/:id', asyncHandler(adminController.updateShipment));
 router.delete('/shipments/:id', asyncHandler(adminController.deleteShipment));
+router.post('/shipments/:id/events', asyncHandler(adminController.createEvent));
+router.put('/shipments/:id/events/:eventId', asyncHandler(adminController.updateEvent));
+router.delete('/shipments/:id/events/:eventId', asyncHandler(adminController.deleteEvent));
 router.get('/stats', asyncHandler(adminController.getStats));
 router.get('/settings', asyncHandler(adminController.getSettings));
 router.put('/settings', asyncHandler(adminController.updateSettings));

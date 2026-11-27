@@ -36,6 +36,47 @@ const Shipments = {
     return memory().shipments.find(s => s.tracking_id === trackingId) || null;
   },
 
+  async findPage({ search, status, userId, page = 1, limit = 25 } = {}) {
+    const currentPage = Math.max(1, parseInt(page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 25));
+    const offset = (currentPage - 1) * pageSize;
+    const term = String(search || '').trim().replace(/[,()%]/g, ' ');
+
+    if (isUsingSupabase()) {
+      const client = getSupabaseAdmin() || getSupabase();
+      if (client) {
+        let query = client.from('shipments').select('*', { count: 'exact' });
+        if (userId) query = query.eq('user_id', userId);
+        if (status) query = query.eq('status', status);
+        if (term) {
+          query = query.or(
+            `tracking_id.ilike.%${term}%,origin.ilike.%${term}%,destination.ilike.%${term}%,recipient_name.ilike.%${term}%`
+          );
+        }
+        query = query.order('created_at', { ascending: false }).range(offset, offset + pageSize - 1);
+        const { data, count, error } = await query;
+        if (!error) {
+          return { items: data || [], total: count ?? (data || []).length, page: currentPage, limit: pageSize };
+        }
+      }
+    }
+
+    let items = [...memory().shipments];
+    if (userId) items = items.filter((s) => s.user_id === userId);
+    if (status) items = items.filter((s) => s.status === status);
+    if (term) {
+      const needle = term.toLowerCase();
+      items = items.filter((s) =>
+        [s.tracking_id, s.origin, s.destination, s.recipient_name]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(needle))
+      );
+    }
+    items.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    const total = items.length;
+    return { items: items.slice(offset, offset + pageSize), total, page: currentPage, limit: pageSize };
+  },
+
   async create(shipment) {
     const record = {
       id: 'mem_' + Math.random().toString(36).slice(2),
@@ -112,6 +153,52 @@ const Shipments = {
     }
     memory().shipmentEvents.push(record);
     return record;
+  },
+
+  async findEventById(id) {
+    if (isUsingSupabase()) {
+      const client = getSupabaseAdmin() || getSupabase();
+      if (client) {
+        const { data } = await client.from('shipment_events').select('*').eq('id', id).single();
+        if (data) return data;
+      }
+    }
+    return memory().shipmentEvents.find((e) => e.id === id) || null;
+  },
+
+  async updateEvent(id, updates) {
+    const clean = { ...updates };
+    delete clean.id;
+    delete clean.shipment_id;
+
+    if (isUsingSupabase()) {
+      const client = getSupabaseAdmin() || getSupabase();
+      if (client) {
+        const { data } = await client.from('shipment_events').update(clean).eq('id', id).select().single();
+        if (data) {
+          const idx = memory().shipmentEvents.findIndex((e) => e.id === id);
+          if (idx >= 0) memory().shipmentEvents[idx] = { ...memory().shipmentEvents[idx], ...clean };
+          return data;
+        }
+      }
+    }
+
+    const idx = memory().shipmentEvents.findIndex((e) => e.id === id);
+    if (idx >= 0) {
+      memory().shipmentEvents[idx] = { ...memory().shipmentEvents[idx], ...clean };
+      return memory().shipmentEvents[idx];
+    }
+    return null;
+  },
+
+  async deleteEvent(id) {
+    if (isUsingSupabase()) {
+      const client = getSupabaseAdmin() || getSupabase();
+      if (client) await client.from('shipment_events').delete().eq('id', id);
+    }
+    const idx = memory().shipmentEvents.findIndex((e) => e.id === id);
+    if (idx >= 0) memory().shipmentEvents.splice(idx, 1);
+    return true;
   },
 
   async deleteEvents(shipmentId) {

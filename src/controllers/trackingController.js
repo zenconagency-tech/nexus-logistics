@@ -1,9 +1,10 @@
 const { Shipments } = require('../models');
 const { sendOk, HttpError } = require('../utils/http');
+const { normalizeTrackingId } = require('../utils/ids');
 
 module.exports = {
   async track(req, res) {
-    const { id } = req.params;
+    const id = normalizeTrackingId(req.params.id);
     if (!id) throw new HttpError(400, 'Tracking ID required');
 
     const shipment = await Shipments.findByTrackingId(id);

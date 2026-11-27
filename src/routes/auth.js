@@ -2,6 +2,7 @@ const express = require('express');
 const { body } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 const authController = require('../controllers/authController');
+const { authRequired } = require('../middleware/auth');
 const { HttpError, asyncHandler } = require('../utils/http');
 
 const router = express.Router();
@@ -31,5 +32,6 @@ router.post('/login', authLimiter,
   validate, asyncHandler(authController.login));
 
 router.post('/logout', asyncHandler(authController.logout));
+router.get('/me', authRequired, asyncHandler(authController.me));
 
 module.exports = router;

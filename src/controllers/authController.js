@@ -34,7 +34,13 @@ module.exports = {
     const passwordHash = await hashPassword(password);
     const user = await Users.create({ email, passwordHash, fullName });
 
-    return sendCreated(res, { user: safeUser(user) }, 'Account created. You can log in.');
+    const token = signToken({ sub: user.id, email: user.email, role: 'user' });
+    setAuthCookie(res, token);
+    return sendCreated(res, { user: safeUser(user), token }, 'Account created.');
+  },
+
+  async me(req, res) {
+    return sendOk(res, { user: safeUser(req.user) });
   },
 
   async login(req, res) {

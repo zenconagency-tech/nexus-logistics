@@ -3,8 +3,12 @@ const { Admin, Shipments, SiteSettings } = require('../models');
 const { hashPassword, comparePassword } = require('../utils/password');
 const { signToken } = require('../utils/tokens');
 const { sendOk, HttpError } = require('../utils/http');
+const { generateTrackingId, normalizeTrackingId } = require('../utils/ids');
+const { sendMail, templates } = require('../utils/email');
 
 const ADMIN_COOKIE = config.jwt.adminCookieName;
+const STATUS_ORDER = ['created', 'pickup', 'transit', 'delivered'];
+const VALID_STATUSES = [...STATUS_ORDER, 'cancelled'];
 
 const setAdminCookie = (res, token) => {
   res.cookie(ADMIN_COOKIE, token, {
@@ -13,6 +17,30 @@ const setAdminCookie = (res, token) => {
     sameSite: config.isProduction ? 'strict' : 'lax',
     maxAge: 24 * 60 * 60 * 1000,
   });
+};
+
+const notifyStatus = async (shipment, status, description) => {
+  if (!shipment?.recipient_email) return;
+  try {
+    const mail = templates.shipmentStatus({
+      email: shipment.recipient_email,
+      trackingId: shipment.tracking_id,
+      status,
+      description,
+    });
+    await sendMail({ to: shipment.recipient_email, ...mail });
+  } catch (err) {
+    console.error('[admin] notification failed:', err.message);
+  }
+};
+
+const uniqueTrackingId = async () => {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const id = generateTrackingId();
+    const existing = await Shipments.findByTrackingId(id);
+    if (!existing) return id;
+  }
+  throw new HttpError(503, 'Could not allocate a tracking ID. Please retry.');
 };
 
 module.exports = {
@@ -48,8 +76,9 @@ module.exports = {
   },
 
   async getShipments(req, res) {
-    const shipments = await Shipments.findAll();
-    return sendOk(res, shipments);
+    const { search, status, page, limit } = req.query;
+    const result = await Shipments.findPage({ search, status, page, limit });
+    return sendOk(res, result);
   },
 
   async getShipment(req, res) {
@@ -61,26 +90,42 @@ module.exports = {
   },
 
   async createShipment(req, res) {
-    const { tracking_id, status, origin, destination, weight, route, service_tier, estimated_delivery } = req.body;
-    if (!tracking_id) throw new HttpError(400, 'Tracking ID is required');
+    const body = req.body || {};
+    const trackingId = body.tracking_id ? normalizeTrackingId(body.tracking_id) : await uniqueTrackingId();
+    const status = VALID_STATUSES.includes(body.status) ? body.status : 'created';
 
-    const existing = await Shipments.findByTrackingId(tracking_id);
+    const existing = await Shipments.findByTrackingId(trackingId);
     if (existing) throw new HttpError(409, 'A shipment with this tracking ID already exists');
 
     const shipment = await Shipments.create({
-      tracking_id, status: status || 'created',
-      origin, destination, weight, route,
-      service_tier, estimated_delivery,
+      tracking_id: trackingId,
+      user_id: body.user_id || null,
+      status,
+      origin: body.origin || null,
+      origin_address: body.origin_address || null,
+      destination: body.destination || null,
+      destination_address: body.destination_address || null,
+      weight: Number(body.weight) || 0,
+      route: body.route || null,
+      service_tier: body.service_tier || null,
+      estimated_delivery: body.estimated_delivery || null,
+      recipient_name: body.recipient_name || null,
+      recipient_email: body.recipient_email || null,
+      recipient_phone: body.recipient_phone || null,
+      package_type: body.package_type || null,
+      declared_value: body.declared_value ?? null,
+      notes: body.notes || null,
     });
 
     if (shipment) {
-      const statuses = ['created', 'pickup', 'transit', 'delivered'];
-      for (const s of statuses) {
+      const now = new Date();
+      for (const s of STATUS_ORDER) {
         await Shipments.upsertEvent({
-          shipment_id: shipment.id, status: s,
-          time_text: s === status ? new Date().toLocaleString() : null,
-          description: '',
-          occurred_at: new Date().toISOString(),
+          shipment_id: shipment.id,
+          status: s,
+          time_text: s === status ? now.toLocaleString('en-US') : null,
+          description: s === status ? 'Shipment registered by operations team.' : '',
+          occurred_at: s === status ? now.toISOString() : null,
         });
       }
     }
@@ -90,25 +135,61 @@ module.exports = {
 
   async updateShipment(req, res) {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = { ...req.body };
     delete updates.id;
     delete updates.tracking_id;
+    delete updates.status_description;
 
     const shipment = await Shipments.findById(id);
     if (!shipment) throw new HttpError(404, 'Shipment not found');
 
+    if (updates.status && !VALID_STATUSES.includes(updates.status)) {
+      throw new HttpError(400, 'Invalid shipment status');
+    }
+
     const updated = await Shipments.update(id, updates);
 
     if (updates.status && updates.status !== shipment.status) {
+      const description = req.body.status_description || `Status updated to ${updates.status}`;
       await Shipments.upsertEvent({
-        shipment_id: id, status: updates.status,
-        time_text: new Date().toLocaleString(),
-        description: updates.status_description || `Status updated to ${updates.status}`,
+        shipment_id: id,
+        status: updates.status,
+        time_text: new Date().toLocaleString('en-US'),
+        description,
         occurred_at: new Date().toISOString(),
       });
+      await notifyStatus(updated, updates.status, description);
     }
 
     return sendOk(res, updated, 'Shipment updated.');
+  },
+
+  async bulkUpdateStatus(req, res) {
+    const { ids, status, description } = req.body || {};
+    if (!Array.isArray(ids) || !ids.length) throw new HttpError(400, 'An array of shipment ids is required');
+    if (!VALID_STATUSES.includes(status)) throw new HttpError(400, 'Invalid shipment status');
+
+    let updated = 0;
+    let skipped = 0;
+    for (const id of ids.slice(0, 200)) {
+      const shipment = await Shipments.findById(id);
+      if (!shipment) { skipped++; continue; }
+      if (shipment.status === status) { skipped++; continue; }
+
+      const note = description || `Bulk status update to ${status}`;
+      const next = await Shipments.update(id, { status });
+      await Shipments.upsertEvent({
+        shipment_id: id,
+        status,
+        time_text: new Date().toLocaleString('en-US'),
+        description: note,
+        occurred_at: new Date().toISOString(),
+      });
+      await notifyStatus(next, status, note);
+      updated++;
+    }
+
+    return sendOk(res, { updated, skipped }, `${updated} shipment(s) updated.`);
   },
 
   async deleteShipment(req, res) {
@@ -118,6 +199,55 @@ module.exports = {
     await Shipments.deleteEvents(id);
     await Shipments.delete(id);
     return sendOk(res, null, 'Shipment deleted.');
+  },
+
+  async createEvent(req, res) {
+    const { id } = req.params;
+    const shipment = await Shipments.findById(id);
+    if (!shipment) throw new HttpError(404, 'Shipment not found');
+
+    const { status, time_text, description, occurred_at } = req.body || {};
+    if (!status || typeof status !== 'string') throw new HttpError(400, 'Event status is required');
+
+    const event = await Shipments.upsertEvent({
+      shipment_id: id,
+      status,
+      time_text: time_text || new Date().toLocaleString('en-US'),
+      description: description || '',
+      occurred_at: occurred_at || new Date().toISOString(),
+    });
+
+    return sendOk(res, event, 'Timeline event added.');
+  },
+
+  async updateEvent(req, res) {
+    const { id, eventId } = req.params;
+    const shipment = await Shipments.findById(id);
+    if (!shipment) throw new HttpError(404, 'Shipment not found');
+
+    const event = await Shipments.findEventById(eventId);
+    if (!event || event.shipment_id !== id) { throw new HttpError(404, 'Timeline event not found'); }
+
+    const updates = {};
+    if (req.body.status !== undefined) updates.status = req.body.status;
+    if (req.body.time_text !== undefined) updates.time_text = req.body.time_text;
+    if (req.body.description !== undefined) updates.description = req.body.description;
+    if (req.body.occurred_at !== undefined) updates.occurred_at = req.body.occurred_at;
+
+    const updated = await Shipments.updateEvent(eventId, updates);
+    return sendOk(res, updated, 'Timeline event updated.');
+  },
+
+  async deleteEvent(req, res) {
+    const { id, eventId } = req.params;
+    const shipment = await Shipments.findById(id);
+    if (!shipment) throw new HttpError(404, 'Shipment not found');
+
+    const event = await Shipments.findEventById(eventId);
+    if (!event || event.shipment_id !== id) { throw new HttpError(404, 'Timeline event not found'); }
+
+    await Shipments.deleteEvent(eventId);
+    return sendOk(res, null, 'Timeline event deleted.');
   },
 
   async getStats(req, res) {

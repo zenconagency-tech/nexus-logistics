@@ -36,7 +36,7 @@
                 <button onclick="NexusApp.openEnterpriseDashboard()" class="hover:text-blue-600 transition-colors relative py-1 after:absolute after:bottom-0 after:left-0 after:w-0 after:h-0.5 after:bg-blue-600 after:transition-all after:duration-300 hover:after:w-full font-bold">Enterprise</button>
             </div>
             <div class="hidden md:block">
-                <button onclick="NexusApp.openLoginModal()" class="bg-slate-900 text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:bg-slate-800 transition-all shadow-sm hover:shadow-md active:scale-[0.97] tracking-wide">Access Portal</button>
+                <button id="portal-btn" onclick="NexusApp.openPortal()" class="bg-slate-900 text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:bg-slate-800 transition-all shadow-sm hover:shadow-md active:scale-[0.97] tracking-wide">Access Portal</button>
             </div>
             <button onclick="NexusApp.toggleMobileMenu()" class="md:hidden p-2.5 text-slate-600 hover:text-slate-900 focus:outline-none rounded-xl hover:bg-slate-100 transition-colors" aria-label="Toggle menu" aria-expanded="false">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
@@ -47,7 +47,7 @@
                 <a href="#track" onclick="NexusApp.toggleMobileMenu()" class="hover:text-blue-600 py-1 transition-colors">Track a Package</a>
                 <a href="#quote" onclick="NexusApp.toggleMobileMenu()" class="hover:text-blue-600 py-1 transition-colors">Calculate Shipping</a>
                 <button onclick="NexusApp.openEnterpriseDashboard(); NexusApp.toggleMobileMenu()" class="text-left hover:text-blue-600 py-1 transition-colors font-bold">Enterprise</button>
-                <button onclick="NexusApp.openLoginModal(); NexusApp.toggleMobileMenu()" class="bg-slate-900 text-white text-center py-3.5 rounded-xl shadow-sm font-semibold tracking-wide">Access Portal</button>
+                <button id="portal-btn-mobile" onclick="NexusApp.openPortal(); NexusApp.toggleMobileMenu()" class="bg-slate-900 text-white text-center py-3.5 rounded-xl shadow-sm font-semibold tracking-wide">Access Portal</button>
             </div>
         </div>
     </nav>
@@ -149,6 +149,14 @@
         <div class="bg-white w-full max-w-6xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl transform scale-95 transition-transform duration-300 no-scrollbar" id="enterprise-content-container" onclick="event.stopPropagation()">
             <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/60 sticky top-0 z-10 rounded-t-3xl"><h3 id="enterprise-modal-title" class="font-extrabold text-lg text-slate-900">Enterprise Portal</h3><button onclick="event.stopPropagation(); NexusApp.closeEnterpriseModal()" class="text-slate-400 hover:text-slate-700 bg-white rounded-full p-1.5 border border-slate-200 hover:border-slate-300 transition-all" aria-label="Close enterprise"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg></button></div>
             <div id="enterprise-body" class="p-6"></div>
+        </div>
+    </div>
+
+    <!-- Account Modal -->
+    <div id="account-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300 p-4" onclick="NexusApp.closeAccountModal()" aria-hidden="true">
+        <div class="bg-white w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl transform scale-95 transition-transform duration-300 no-scrollbar" id="account-content-container" onclick="event.stopPropagation()">
+            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/60 sticky top-0 z-10 rounded-t-3xl"><h3 id="account-modal-title" class="font-extrabold text-lg text-slate-900">My Account</h3><button onclick="event.stopPropagation(); NexusApp.closeAccountModal()" class="text-slate-400 hover:text-slate-700 bg-white rounded-full p-1.5 border border-slate-200 hover:border-slate-300 transition-all" aria-label="Close account"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg></button></div>
+            <div id="account-body" class="p-6"></div>
         </div>
     </div>
 
