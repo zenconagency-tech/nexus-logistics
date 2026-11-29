@@ -120,6 +120,36 @@ describe('shipment sender, recipient, and tracking codes', () => {
   });
 });
 
+describe('admin shipment deletion', () => {
+  beforeEach(() => {
+    memoryStore.shipments = [];
+    memoryStore.shipmentEvents = [];
+  });
+
+  it('deletes a shipment and its timeline events', async () => {
+    const created = makeRes();
+    await adminController.createShipment({ body: { tracking_id: 'NX-55555555', origin: 'A', destination: 'B' } }, created);
+    const id = created.body.data.id;
+
+    await adminController.createEvent({ params: { id }, body: { status: 'transit' } }, makeRes());
+    const eventCount = (await Shipments.getEvents(id)).length;
+    expect(eventCount).toBeGreaterThan(0);
+
+    const res = makeRes();
+    await adminController.deleteShipment({ params: { id } }, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(await Shipments.findById(id)).toBeNull();
+    expect(await Shipments.getEvents(id)).toHaveLength(0);
+  });
+
+  it('returns 404 when deleting an unknown shipment', async () => {
+    await expect(
+      adminController.deleteShipment({ params: { id: 'missing' } }, makeRes())
+    ).rejects.toMatchObject({ status: 404 });
+  });
+});
+
 describe('admin registration date editing', () => {
   beforeEach(() => {
     memoryStore.shipments = [];

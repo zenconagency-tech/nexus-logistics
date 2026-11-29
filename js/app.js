@@ -88,6 +88,7 @@ window.NexusApp = (function() {
   let timelineEvents = [];
   let activeBooking = null;
   let currentLabel = null;
+  let pendingConfirm = null;
 
   function loadJSON(key, fallback) {
     const raw = localStorage.getItem(key);
@@ -256,6 +257,7 @@ window.NexusApp = (function() {
   }
 
   function closeModal() {
+    pendingConfirm = null;
     const modal = getEl('global-modal');
     const content = getEl('modal-content-container');
     modal.classList.add('opacity-0', 'pointer-events-none');
@@ -1026,15 +1028,28 @@ window.NexusApp = (function() {
   }
 
   function showConfirmModal(title, message, onConfirm) {
+    pendingConfirm = typeof onConfirm === 'function' ? onConfirm : null;
     openModal(title, `
       <div class="space-y-5">
         <p class="text-sm text-slate-600">${message}</p>
         <div class="flex gap-3 justify-end pt-2">
           <button onclick="NexusApp.closeModal()" class="px-5 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-all">Cancel</button>
-          <button onclick="(async()=>{NexusApp.closeModal();await (${onConfirm.toString()})();})()" class="px-5 py-2.5 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 transition-all shadow-sm">Delete</button>
+          <button onclick="NexusApp.runConfirm()" class="px-5 py-2.5 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 transition-all shadow-sm">Delete</button>
         </div>
       </div>
     `);
+  }
+
+  async function runConfirm() {
+    const fn = pendingConfirm;
+    pendingConfirm = null;
+    closeModal();
+    if (!fn) return;
+    try {
+      await fn();
+    } catch (err) {
+      showToast((err && err.message) || 'Action failed.');
+    }
   }
 
   function renderAddParcelForm() {
@@ -2156,7 +2171,7 @@ window.NexusApp = (function() {
     changeAdminPassword, savePublicPricing, openEnterpriseDashboard, switchEntTab,
     saveEnterprisePricingForm, closeEnterpriseModal, closeAdminModal,
     handleTracking, handleBooking, openBookingForm, submitBooking,
-    updateWeightDisplay, calculateRates, showConfirmModal, initMap,
+    updateWeightDisplay, calculateRates, showConfirmModal, runConfirm, initMap,
   };
 })();
 
