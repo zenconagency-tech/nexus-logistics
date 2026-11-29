@@ -8,6 +8,7 @@ const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 
 const config = require('./config');
+const { getDbStatus } = require('./config/supabase');
 const { notFound, errorHandler } = require('./utils/http');
 const { maintenanceGuard } = require('./middleware/maintenance');
 
@@ -58,7 +59,18 @@ app.use('/api', rateLimit({
 }));
 
 app.get('/api/health', (req, res) => {
-  res.json({ success: true, data: { status: 'healthy', service: config.appName, time: new Date().toISOString() } });
+  const db = getDbStatus();
+  const storage = !db.configured ? 'memory' : (db.ok ? 'supabase' : 'supabase-unavailable');
+  res.json({
+    success: true,
+    data: {
+      status: 'healthy',
+      service: config.appName,
+      time: new Date().toISOString(),
+      storage,
+      database: db,
+    },
+  });
 });
 
 app.use('/api/auth', authRoutes);

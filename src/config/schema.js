@@ -71,6 +71,13 @@ create table if not exists public.shipment_events (
 );
 
 create index if not exists idx_shipment_events_shipment on public.shipment_events(shipment_id);
+
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to anon, authenticated, service_role;
+grant all on all sequences in schema public to anon, authenticated, service_role;
+grant all on all routines in schema public to anon, authenticated, service_role;
+
+notify pgrst, 'reload schema';
 `;
 
 module.exports = { SCHEMA_SQL };

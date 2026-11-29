@@ -5,6 +5,14 @@ const STATUS_ORDER = ['created', 'pickup', 'transit', 'delivered'];
 
 const memory = () => memoryStore;
 
+const deleteError = (action, error) => {
+  const missingSchema = /schema cache|does not exist/i.test(error.message || '');
+  const hint = missingSchema
+    ? ' The Supabase schema is missing; run `npm run db:setup` or apply src/config/schema.js in the Supabase SQL Editor.'
+    : '';
+  return new Error(`Could not ${action}: ${error.message}${hint}`);
+};
+
 const Shipments = {
   async findAll() {
     if (isUsingSupabase()) {
@@ -139,7 +147,7 @@ const Shipments = {
       const client = getSupabaseAdmin() || getSupabase();
       if (client) {
         const { data, error } = await client.from('shipments').delete().eq('id', id).select('id');
-        if (error) throw new Error(`Could not delete shipment: ${error.message}`);
+        if (error) throw deleteError('delete shipment', error);
         if (!data || data.length === 0) {
           throw new Error('Shipment could not be deleted. Check database permissions.');
         }
@@ -220,7 +228,7 @@ const Shipments = {
       const client = getSupabaseAdmin() || getSupabase();
       if (client) {
         const { data, error } = await client.from('shipment_events').delete().eq('id', id).select('id');
-        if (error) throw new Error(`Could not delete timeline event: ${error.message}`);
+        if (error) throw deleteError('delete timeline event', error);
         if (!data || data.length === 0) {
           throw new Error('Timeline event could not be deleted. Check database permissions.');
         }

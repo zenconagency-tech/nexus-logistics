@@ -1,8 +1,14 @@
 const { createClient } = require('@supabase/supabase-js');
 const config = require('./index');
+const { isUsingSupabase } = require('./store');
 
 let supabase = null;
 let supabaseAdmin = null;
+let dbStatus = {
+  configured: false,
+  ok: false,
+  message: 'Database status has not been checked yet.',
+};
 
 const initSupabase = () => {
   if (!config.supabase.url || !config.supabase.anonKey) {
@@ -30,4 +36,33 @@ initSupabase();
 const getSupabase = () => supabase;
 const getSupabaseAdmin = () => supabaseAdmin;
 
-module.exports = { getSupabase, getSupabaseAdmin, initSupabase };
+const checkDatabase = async () => {
+  if (!isUsingSupabase()) {
+    dbStatus = {
+      configured: false,
+      ok: false,
+      message: 'Supabase is not configured; data is stored in memory and will be lost on restart.',
+    };
+    return dbStatus;
+  }
+
+  const client = getSupabaseAdmin() || getSupabase();
+  if (!client) {
+    dbStatus = { configured: true, ok: false, message: 'Supabase client could not be initialized.' };
+    return dbStatus;
+  }
+
+  try {
+    const { error } = await client.from('shipments').select('id', { count: 'exact', head: true });
+    dbStatus = error
+      ? { configured: true, ok: false, message: error.message }
+      : { configured: true, ok: true, message: 'Supabase tables are reachable.' };
+  } catch (err) {
+    dbStatus = { configured: true, ok: false, message: err.message };
+  }
+  return dbStatus;
+};
+
+const getDbStatus = () => dbStatus;
+
+module.exports = { getSupabase, getSupabaseAdmin, initSupabase, checkDatabase, getDbStatus };
