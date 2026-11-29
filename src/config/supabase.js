@@ -53,7 +53,7 @@ const checkDatabase = async () => {
   }
 
   try {
-    const { error } = await client.from('shipments').select('id', { count: 'exact', head: true });
+    const { error } = await client.from('shipments').select('id').limit(1);
     dbStatus = error
       ? { configured: true, ok: false, message: error.message }
       : { configured: true, ok: true, message: 'Supabase tables are reachable.' };

@@ -9,9 +9,9 @@ const ensureDatabase = async () => {
   if (status.ok) return status;
 
   console.warn(`[db] ${status.message}`);
-  if (status.configured && process.env.SUPABASE_ACCESS_TOKEN) {
-    console.log('[db] SUPABASE_ACCESS_TOKEN detected, attempting to create the schema...');
-    if (await applySchema()) status = await checkDatabase();
+  if (status.configured) {
+    console.log('[db] Attempting to create the Supabase schema...');
+    if (await applySchema({ quiet: true })) status = await checkDatabase();
   }
 
   if (!status.ok) {

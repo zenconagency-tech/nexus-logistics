@@ -58,10 +58,10 @@ const printInstructions = () => {
   console.log(SCHEMA_SQL);
 };
 
-const applySchema = async () => {
+const applySchema = async ({ quiet = false } = {}) => {
   if (!config.supabase.url || !config.supabase.anonKey) {
     console.log('[setup] Supabase is not configured. Set SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.');
-    printInstructions();
+    if (!quiet) printInstructions();
     return false;
   }
 
@@ -83,7 +83,11 @@ const applySchema = async () => {
     console.warn('[setup] exec_sql attempt failed:', err.message);
   }
 
-  printInstructions();
+  if (quiet) {
+    console.log('[setup] Could not apply the schema automatically. Run `npm run db:setup` or use the Supabase SQL Editor.');
+  } else {
+    printInstructions();
+  }
   return false;
 };
 
