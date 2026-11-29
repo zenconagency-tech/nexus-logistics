@@ -137,7 +137,13 @@ const Shipments = {
   async delete(id) {
     if (isUsingSupabase()) {
       const client = getSupabaseAdmin() || getSupabase();
-      if (client) await client.from('shipments').delete().eq('id', id);
+      if (client) {
+        const { data, error } = await client.from('shipments').delete().eq('id', id).select('id');
+        if (error) throw new Error(`Could not delete shipment: ${error.message}`);
+        if (!data || data.length === 0) {
+          throw new Error('Shipment could not be deleted. Check database permissions.');
+        }
+      }
     }
     const idx = memory().shipments.findIndex(s => s.id === id);
     if (idx >= 0) memory().shipments.splice(idx, 1);
@@ -212,7 +218,13 @@ const Shipments = {
   async deleteEvent(id) {
     if (isUsingSupabase()) {
       const client = getSupabaseAdmin() || getSupabase();
-      if (client) await client.from('shipment_events').delete().eq('id', id);
+      if (client) {
+        const { data, error } = await client.from('shipment_events').delete().eq('id', id).select('id');
+        if (error) throw new Error(`Could not delete timeline event: ${error.message}`);
+        if (!data || data.length === 0) {
+          throw new Error('Timeline event could not be deleted. Check database permissions.');
+        }
+      }
     }
     const idx = memory().shipmentEvents.findIndex((e) => e.id === id);
     if (idx >= 0) memory().shipmentEvents.splice(idx, 1);

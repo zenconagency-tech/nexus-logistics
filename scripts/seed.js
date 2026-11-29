@@ -54,8 +54,24 @@ const seedSettings = async () => {
   }
 };
 
-const seedShipments = async () => {
+const SEED_MARKER = 'demo_shipments_seeded';
+
+const seedShipments = async ({ force = false } = {}) => {
   try {
+    if (!force && await SiteSettings.get(SEED_MARKER)) {
+      console.log('[seed] demo shipments already seeded — skipping');
+      return;
+    }
+
+    if (!force) {
+      const existingShipments = await Shipments.findAll();
+      if (existingShipments.length) {
+        await SiteSettings.set(SEED_MARKER, true);
+        console.log('[seed] shipments already exist — marking demo seed complete');
+        return;
+      }
+    }
+
     for (const s of SEED_SHIPMENTS) {
       const existing = await Shipments.findByTrackingId(s.tracking_id);
       if (existing) continue;
@@ -81,20 +97,21 @@ const seedShipments = async () => {
         }
       }
     }
+    await SiteSettings.set(SEED_MARKER, true);
     console.log(`[seed] seeded ${SEED_SHIPMENTS.length} shipment(s)`);
   } catch (e) {
     console.warn('[seed] shipments seed skipped:', e.message);
   }
 };
 
-const seedAll = async () => {
+const seedAll = async ({ forceShipments = false } = {}) => {
   await seedAdmin();
   await seedSettings();
-  await seedShipments();
+  await seedShipments({ force: forceShipments });
 };
 
 module.exports = { seedAll, seedAdmin, seedSettings, seedShipments };
 
 if (require.main === module) {
-  seedAll().then(() => process.exit(0)).catch(() => process.exit(1));
+  seedAll({ forceShipments: true }).then(() => process.exit(0)).catch(() => process.exit(1));
 }
