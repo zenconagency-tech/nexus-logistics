@@ -11,6 +11,7 @@ const STATUS_ORDER = ['created', 'pickup', 'transit', 'delivered'];
 const VALID_STATUSES = [...STATUS_ORDER, 'cancelled'];
 const EDITABLE_SHIPMENT_FIELDS = [
   'status',
+  'created_at',
   'origin',
   'origin_address',
   'destination',
@@ -170,6 +171,18 @@ module.exports = {
     const shipment = await Shipments.findById(id);
     if (!shipment) throw new HttpError(404, 'Shipment not found');
 
+    let registrationChanged = false;
+    if (updates.created_at !== undefined) {
+      if (updates.created_at === '' || updates.created_at === null) {
+        updates.created_at = null;
+      } else {
+        const parsed = new Date(updates.created_at);
+        if (Number.isNaN(parsed.getTime())) throw new HttpError(400, 'Registration date must be a valid date');
+        updates.created_at = parsed.toISOString();
+      }
+      registrationChanged = true;
+    }
+
     if (updates.status && !VALID_STATUSES.includes(updates.status)) {
       throw new HttpError(400, 'Invalid shipment status');
     }
@@ -200,6 +213,25 @@ module.exports = {
         occurred_at: new Date().toISOString(),
       });
       await notifyStatus(updated, updates.status, description);
+    }
+
+    if (registrationChanged) {
+      const timeText = updates.created_at
+        ? new Date(updates.created_at).toLocaleString('en-US')
+        : null;
+      const registrationEvents = (await Shipments.getEvents(id)).filter(e => e.status === 'created');
+      for (const event of registrationEvents) {
+        await Shipments.updateEvent(event.id, { occurred_at: updates.created_at, time_text: timeText });
+      }
+      if (!registrationEvents.length && updates.created_at) {
+        await Shipments.upsertEvent({
+          shipment_id: id,
+          status: 'created',
+          time_text: timeText,
+          description: 'Registration date set by operations team.',
+          occurred_at: updates.created_at,
+        });
+      }
     }
 
     return sendOk(res, updated, 'Shipment updated.');

@@ -537,12 +537,14 @@ window.NexusApp = (function() {
         <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-4">
           <button onclick="NexusApp.switchAdminTab('parcels')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-900 transition-all" data-tab="parcels">Parcels</button>
           <button onclick="NexusApp.switchAdminTab('add')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="add">Add Parcel</button>
+          <button onclick="NexusApp.switchAdminTab('dates')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="dates">Registration Dates</button>
           <button onclick="NexusApp.switchAdminTab('pricing')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="pricing">Public Pricing</button>
           <button onclick="NexusApp.switchAdminTab('settings')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="settings">Site Settings</button>
           <button onclick="NexusApp.switchAdminTab('password')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="password">Change Password</button>
         </div>
         <div id="admin-tab-parcels" class="admin-tab-content">${renderParcelsTable()}</div>
         <div id="admin-tab-add" class="admin-tab-content hidden">${renderAddParcelForm()}</div>
+        <div id="admin-tab-dates" class="admin-tab-content hidden">${renderRegistrationDates()}</div>
         <div id="admin-tab-pricing" class="admin-tab-content hidden">${renderPublicPricingSettings()}</div>
         <div id="admin-tab-settings" class="admin-tab-content hidden">${renderSiteSettings()}</div>
         <div id="admin-tab-password" class="admin-tab-content hidden">${renderChangePassword()}</div>
@@ -802,6 +804,71 @@ window.NexusApp = (function() {
           <button onclick="NexusApp.gotoAdminPage(${adminMeta.page + 1})" ${adminMeta.page >= totalPages ? 'disabled' : ''} class="text-xs font-bold px-4 py-2 rounded-lg border border-slate-200 ${adminMeta.page >= totalPages ? 'text-slate-300 cursor-not-allowed' : 'text-slate-700 hover:bg-slate-50'} transition-all">Next</button>
         </div>
       </div>`;
+  }
+
+  function renderRegistrationDates() {
+    const inputClass = 'px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold bg-white focus:outline-none focus:border-blue-400 transition-all';
+    const rows = Object.keys(mockDatabase).map((id) => {
+      const p = mockDatabase[id];
+      const registered = p.created_at
+        ? escHtml(formatTrackingTime(p.created_at) || p.created_at)
+        : '<span class="text-slate-400">Not registered</span>';
+      return `<tr class="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
+        <td class="py-3 px-3 text-sm font-mono font-semibold">${escHtml(p.tracking_id)}</td>
+        <td class="py-3 px-3 text-sm">${registered}</td>
+        <td class="py-3 px-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="reg-${escAttr(id)}" type="datetime-local" value="${escAttr(toLocalInput(p.created_at))}" class="${inputClass}" />
+            <button onclick="NexusApp.saveRegistrationDate('${escAttr(id)}')" class="text-xs font-bold bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 transition-all">Save</button>
+            <button onclick="NexusApp.deleteRegistrationDate('${escAttr(id)}')" class="text-xs font-bold bg-white text-red-500 border border-red-200 px-3 py-2 rounded-lg hover:border-red-300 hover:text-red-700 transition-all" ${p.created_at ? '' : 'disabled'}>Delete</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+
+    return `
+      <div class="space-y-4">
+        <div>
+          <h3 class="font-extrabold text-lg">Registration Dates</h3>
+          <p class="text-xs text-slate-500 mt-1">Edit or clear the date and time each parcel was registered. Public tracking reflects changes immediately.</p>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left">
+            <thead><tr class="bg-slate-50 text-[11px] uppercase tracking-widest text-slate-500 font-bold">
+              <th class="py-3 px-3">Parcel</th>
+              <th class="py-3 px-3">Registered at</th>
+              <th class="py-3 px-3">Edit date &amp; time</th>
+            </tr></thead>
+            <tbody>${rows || '<tr><td colspan="3" class="py-10 text-center text-slate-400 font-medium">No parcels found.</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  async function saveRegistrationDate(trackingId) {
+    const p = mockDatabase[trackingId];
+    if (!p) return;
+    const iso = fromLocalInput(getEl(`reg-${trackingId}`)?.value);
+    if (!iso) { showToast('Choose a valid registration date and time.'); return; }
+
+    const res = await apiRequest('PUT', `/admin/shipments/${p.id}`, { created_at: iso });
+    if (!res.ok && res.status !== 0) { showToast(res.message || 'Could not update registration date.'); return; }
+    p.created_at = iso;
+    saveDB();
+    showToast('Registration date updated.');
+    showAdminDashboard();
+  }
+
+  async function deleteRegistrationDate(trackingId) {
+    const p = mockDatabase[trackingId];
+    if (!p) return;
+
+    const res = await apiRequest('PUT', `/admin/shipments/${p.id}`, { created_at: null });
+    if (!res.ok && res.status !== 0) { showToast(res.message || 'Could not delete registration date.'); return; }
+    p.created_at = null;
+    saveDB();
+    showToast('Registration date deleted.');
+    showAdminDashboard();
   }
 
   const STATUS_BADGE = {
@@ -2085,6 +2152,7 @@ window.NexusApp = (function() {
     applyAdminFilters, gotoAdminPage, toggleAllParcels, bulkUpdateStatus,
     openTimelineEditor, saveTimelineEvent, addTimelineEvent, deleteTimelineEvent, updateShipmentStatus,
     editParcel, saveParcelEdit, deleteParcel, addParcel, saveSiteSettings,
+    saveRegistrationDate, deleteRegistrationDate,
     changeAdminPassword, savePublicPricing, openEnterpriseDashboard, switchEntTab,
     saveEnterprisePricingForm, closeEnterpriseModal, closeAdminModal,
     handleTracking, handleBooking, openBookingForm, submitBooking,

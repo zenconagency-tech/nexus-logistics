@@ -119,3 +119,63 @@ describe('shipment sender, recipient, and tracking codes', () => {
     });
   });
 });
+
+describe('admin registration date editing', () => {
+  beforeEach(() => {
+    memoryStore.shipments = [];
+    memoryStore.shipmentEvents = [];
+  });
+
+  const createParcel = async (trackingId) => {
+    const res = makeRes();
+    await adminController.createShipment({ body: { tracking_id: trackingId, origin: 'A', destination: 'B' } }, res);
+    return res.body.data.id;
+  };
+
+  it('updates the registration time and the public tracking history', async () => {
+    const id = await createParcel('NX-22222222');
+    const res = makeRes();
+    await adminController.updateShipment({
+      params: { id },
+      body: { created_at: '2026-01-15T09:30:00.000Z' },
+    }, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.data.created_at).toBe('2026-01-15T09:30:00.000Z');
+
+    const events = await Shipments.getEvents(id);
+    expect(events.find(e => e.status === 'created')).toMatchObject({
+      occurred_at: '2026-01-15T09:30:00.000Z',
+    });
+
+    const tracked = makeRes();
+    await trackingController.track({ params: { id: 'NX-22222222' } }, tracked);
+    expect(tracked.body.data.history.created.time).toBe(
+      new Date('2026-01-15T09:30:00.000Z').toLocaleString('en-US')
+    );
+  });
+
+  it('clears the registration time so public tracking shows no creation time', async () => {
+    const id = await createParcel('NX-33333333');
+    const res = makeRes();
+    await adminController.updateShipment({ params: { id }, body: { created_at: null } }, res);
+
+    expect(res.statusCode).toBe(200);
+    expect((await Shipments.findById(id)).created_at).toBeNull();
+
+    const registrationEvent = (await Shipments.getEvents(id)).find(e => e.status === 'created');
+    expect(registrationEvent.occurred_at).toBeNull();
+    expect(registrationEvent.time_text).toBeNull();
+
+    const tracked = makeRes();
+    await trackingController.track({ params: { id: 'NX-33333333' } }, tracked);
+    expect(tracked.body.data.history.created.time).toBeNull();
+  });
+
+  it('rejects an invalid registration date', async () => {
+    const id = await createParcel('NX-44444444');
+    await expect(
+      adminController.updateShipment({ params: { id }, body: { created_at: 'not-a-date' } }, makeRes())
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
