@@ -1,6 +1,6 @@
 const app = require('./src/app');
 const config = require('./src/config');
-const { checkDatabase, getSetupStatus } = require('./src/config/supabase');
+const { checkDatabase, getSetupStatus, setSetupStatus } = require('./src/config/supabase');
 const { seedAll } = require('./scripts/seed');
 const { applySchema } = require('./scripts/setup-db');
 
@@ -12,6 +12,15 @@ const ensureDatabase = async () => {
   if (status.configured) {
     console.log('[db] Attempting to create the Supabase schema...');
     if (await applySchema({ quiet: true })) status = await checkDatabase();
+  } else {
+    setSetupStatus({
+      attempted: true,
+      ok: false,
+      message: 'Supabase is not configured. Set SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.',
+      tokenPresent: false,
+      projectRef: null,
+      details: [],
+    });
   }
 
   if (!status.ok) {
