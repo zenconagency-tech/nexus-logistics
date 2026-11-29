@@ -96,12 +96,26 @@ window.NexusApp = (function() {
   }
   function saveJSON(key, data) { localStorage.setItem(key, JSON.stringify(data)); }
 
+  function parseConfig(value, defaults) {
+    let raw = value;
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch (e) { return { ...defaults }; }
+    }
+    if (!raw || typeof raw !== 'object') return { ...defaults };
+    const result = {};
+    for (const [key, fallback] of Object.entries(defaults)) {
+      const amount = parseFloat(raw[key]);
+      result[key] = Number.isFinite(amount) && amount >= 0 ? amount : fallback;
+    }
+    return result;
+  }
+
   function initData() {
     mockDatabase = loadJSON(STORAGE_KEY, DEFAULT_DB);
     adminCredentials = loadJSON(ADMIN_KEY, DEFAULT_ADMIN);
     siteSettings = loadJSON(SITE_KEY, DEFAULT_SITE);
-    pricingConfig = loadJSON(PRICING_KEY, DEFAULT_PRICING);
-    enterprisePricing = loadJSON(ENT_PRICING_KEY, DEFAULT_ENT_PRICING);
+    pricingConfig = parseConfig(loadJSON(PRICING_KEY, DEFAULT_PRICING), DEFAULT_PRICING);
+    enterprisePricing = parseConfig(loadJSON(ENT_PRICING_KEY, DEFAULT_ENT_PRICING), DEFAULT_ENT_PRICING);
     applySiteSettings(siteSettings);
   }
 
@@ -132,6 +146,22 @@ window.NexusApp = (function() {
     if (el) el.innerHTML = `${site.companyName}<span class="text-blue-600">.</span>`;
     const f = document.getElementById('footer-text');
     if (f) f.innerText = site.footerText;
+  }
+
+  async function applyServerSettings() {
+    const res = await apiRequest('GET', '/admin/settings');
+    if (res.status === 401) return false;
+    if (!res.ok || !res.data) return true;
+
+    const server = res.data;
+    if (typeof server.company_name === 'string') siteSettings.companyName = server.company_name;
+    if (typeof server.footer_text === 'string') siteSettings.footerText = server.footer_text;
+    if ('pricing_config' in server) pricingConfig = parseConfig(server.pricing_config, DEFAULT_PRICING);
+    if ('enterprise_pricing' in server) enterprisePricing = parseConfig(server.enterprise_pricing, DEFAULT_ENT_PRICING);
+    saveSite();
+    savePricing();
+    saveEnterprisePricing();
+    return true;
   }
 
   function isAdminSessionActive() {
@@ -457,6 +487,14 @@ window.NexusApp = (function() {
   }
 
   async function showAdminDashboard() {
+    const sessionOk = await applyServerSettings();
+    if (!sessionOk) {
+      setAdminSession(false);
+      showToast('Admin session expired. Please sign in again.');
+      openAdminLogin();
+      return;
+    }
+
     const params = new URLSearchParams();
     params.set('page', String(adminMeta.page));
     params.set('limit', String(adminMeta.limit));
@@ -1115,17 +1153,28 @@ window.NexusApp = (function() {
   }
 
   async function savePublicPricing() {
-    pricingConfig = {
-      baseEconomy: parseFloat(getEl('pricing-economy').value) || 0,
-      baseStandard: parseFloat(getEl('pricing-standard').value) || 0,
-      baseExpress: parseFloat(getEl('pricing-express').value) || 0,
-      weightMultiplier: parseFloat(getEl('pricing-multiplier').value) || 0,
-    };
+    const fields = [
+      ['pricing-economy', 'baseEconomy'],
+      ['pricing-standard', 'baseStandard'],
+      ['pricing-express', 'baseExpress'],
+      ['pricing-multiplier', 'weightMultiplier'],
+    ];
+    const next = {};
+    for (const [id, key] of fields) {
+      const amount = parseFloat(getEl(id)?.value);
+      if (!Number.isFinite(amount) || amount < 0) { showToast('Enter valid non-negative prices.'); return; }
+      next[key] = amount;
+    }
+
+    if (apiAvailable) {
+      const res = await apiRequest('PUT', '/admin/settings', { pricing_config: JSON.stringify(next) });
+      if (res.status === 0) apiAvailable = false;
+      else if (!res.ok) { showToast(res.message || 'Could not save pricing.'); return; }
+    }
+
+    pricingConfig = next;
     savePricing();
     calculateRates();
-    if (apiAvailable) {
-      await apiCall('PUT', '/admin/settings', { pricing_config: JSON.stringify(pricingConfig) });
-    }
     showToast('Pricing updated');
     showAdminDashboard();
   }
