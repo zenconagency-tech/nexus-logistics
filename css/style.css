@@ -100,6 +100,10 @@ input[type="range"]::-moz-range-thumb {
     transition: opacity 0.3s ease;
 }
 
+.modal-above {
+    z-index: 60;
+}
+
 @media (max-width: 640px) {
     .card-premium-lg {
         box-shadow: 0 1px 3px rgba(15,23,42,0.05), 0 4px 12px rgba(15,23,42,0.04);
