@@ -1,6 +1,6 @@
 const app = require('./src/app');
 const config = require('./src/config');
-const { checkDatabase } = require('./src/config/supabase');
+const { checkDatabase, getSetupStatus } = require('./src/config/supabase');
 const { seedAll } = require('./scripts/seed');
 const { applySchema } = require('./scripts/setup-db');
 
@@ -15,6 +15,8 @@ const ensureDatabase = async () => {
   }
 
   if (!status.ok) {
+    const setup = getSetupStatus();
+    for (const detail of setup.details) console.warn(`[db] setup detail: ${detail}`);
     console.warn('[db] Data is stored in memory and will be lost on restart.');
     console.warn('[db] Run `npm run db:setup` or paste the SQL from src/config/schema.js into the Supabase SQL Editor.');
   }

@@ -9,6 +9,14 @@ let dbStatus = {
   ok: false,
   message: 'Database status has not been checked yet.',
 };
+let setupStatus = {
+  attempted: false,
+  ok: false,
+  message: 'Schema setup has not been attempted yet.',
+  tokenPresent: false,
+  projectRef: null,
+  details: [],
+};
 
 const initSupabase = () => {
   if (!config.supabase.url || !config.supabase.anonKey) {
@@ -65,4 +73,19 @@ const checkDatabase = async () => {
 
 const getDbStatus = () => dbStatus;
 
-module.exports = { getSupabase, getSupabaseAdmin, initSupabase, checkDatabase, getDbStatus };
+const setSetupStatus = (patch) => {
+  setupStatus = { ...setupStatus, ...patch };
+  return setupStatus;
+};
+
+const getSetupStatus = () => setupStatus;
+
+module.exports = {
+  getSupabase,
+  getSupabaseAdmin,
+  initSupabase,
+  checkDatabase,
+  getDbStatus,
+  setSetupStatus,
+  getSetupStatus,
+};

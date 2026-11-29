@@ -1,7 +1,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const config = require('../src/config');
 const { SCHEMA_SQL } = require('../src/config/schema');
-const { getSupabaseAdmin } = require('../src/config/supabase');
+const { getSupabaseAdmin, getSetupStatus, setSetupStatus } = require('../src/config/supabase');
 
 const getProjectRef = () => {
   const url = config.supabase.url || '';
@@ -9,10 +9,18 @@ const getProjectRef = () => {
   return match ? match[1] : null;
 };
 
+const addDetail = (message) => {
+  const current = getSetupStatus();
+  setSetupStatus({ details: [...(current.details || []), message] });
+};
+
 const runViaManagementApi = async () => {
   const ref = getProjectRef();
   const token = process.env.SUPABASE_ACCESS_TOKEN;
-  if (!ref || !token) return false;
+  if (!ref || !token) {
+    addDetail(!ref ? 'Could not read the project ref from SUPABASE_URL.' : 'SUPABASE_ACCESS_TOKEN is not set.');
+    return false;
+  }
 
   const requests = [
     {
@@ -36,7 +44,8 @@ const runViaManagementApi = async () => {
       body: JSON.stringify(request.body),
     });
     if (res.ok) return true;
-    lastError = `Supabase Management API ${res.status}: ${await res.text()}`;
+    lastError = `${request.url} -> ${res.status}: ${await res.text()}`;
+    addDetail(lastError);
   }
 
   throw new Error(lastError);
@@ -44,10 +53,16 @@ const runViaManagementApi = async () => {
 
 const runViaExecSql = async () => {
   const admin = getSupabaseAdmin();
-  if (!admin) return false;
+  if (!admin) {
+    addDetail('Supabase service-role client is not configured.');
+    return false;
+  }
 
   const { error } = await admin.rpc('exec_sql', { sql: SCHEMA_SQL });
-  if (error) throw new Error(`exec_sql RPC failed: ${error.message}`);
+  if (error) {
+    addDetail(`exec_sql RPC -> ${error.message}`);
+    throw new Error(`exec_sql RPC failed: ${error.message}`);
+  }
   return true;
 };
 
@@ -59,8 +74,21 @@ const printInstructions = () => {
 };
 
 const applySchema = async ({ quiet = false } = {}) => {
+  const token = process.env.SUPABASE_ACCESS_TOKEN;
+  const projectRef = getProjectRef();
+  setSetupStatus({
+    attempted: true,
+    ok: false,
+    message: 'Schema setup is running.',
+    tokenPresent: Boolean(token),
+    projectRef,
+    details: [],
+  });
+
   if (!config.supabase.url || !config.supabase.anonKey) {
-    console.log('[setup] Supabase is not configured. Set SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.');
+    const message = 'Supabase is not configured. Set SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.';
+    console.log(`[setup] ${message}`);
+    setSetupStatus({ message });
     if (!quiet) printInstructions();
     return false;
   }
@@ -68,6 +96,7 @@ const applySchema = async ({ quiet = false } = {}) => {
   try {
     if (await runViaManagementApi()) {
       console.log('[setup] Schema applied via the Supabase Management API.');
+      setSetupStatus({ ok: true, message: 'Schema applied via the Supabase Management API.' });
       return true;
     }
   } catch (err) {
@@ -77,12 +106,14 @@ const applySchema = async ({ quiet = false } = {}) => {
   try {
     if (await runViaExecSql()) {
       console.log('[setup] Schema applied via the exec_sql RPC.');
+      setSetupStatus({ ok: true, message: 'Schema applied via the exec_sql RPC.' });
       return true;
     }
   } catch (err) {
     console.warn('[setup] exec_sql attempt failed:', err.message);
   }
 
+  setSetupStatus({ message: 'Could not apply the schema automatically.' });
   if (quiet) {
     console.log('[setup] Could not apply the schema automatically. Run `npm run db:setup` or use the Supabase SQL Editor.');
   } else {
