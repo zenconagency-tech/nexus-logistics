@@ -32,6 +32,8 @@ create table if not exists public.shipments (
   route text,
   origin text,
   origin_address text,
+  sender_name text,
+  sender_location text,
   destination text,
   destination_address text,
   weight numeric(8,2),
@@ -47,6 +49,8 @@ create table if not exists public.shipments (
 
 alter table public.shipments add column if not exists origin_address text;
 alter table public.shipments add column if not exists destination_address text;
+alter table public.shipments add column if not exists sender_name text;
+alter table public.shipments add column if not exists sender_location text;
 alter table public.shipments add column if not exists recipient_name text;
 alter table public.shipments add column if not exists recipient_email text;
 alter table public.shipments add column if not exists recipient_phone text;

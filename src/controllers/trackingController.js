@@ -44,6 +44,11 @@ module.exports = {
       route: shipment.route,
       origin: shipment.origin,
       destination: shipment.destination,
+      sender_name: shipment.sender_name,
+      sender_location: shipment.sender_location,
+      recipient_name: shipment.recipient_name,
+      recipient_email: shipment.recipient_email,
+      recipient_phone: shipment.recipient_phone,
       weight: shipment.weight,
       last_updated: lastUpdated,
       events: ordered.map(e => ({

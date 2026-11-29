@@ -13,11 +13,11 @@ const DEFAULT_SETTINGS = {
 };
 
 const SEED_SHIPMENTS = [
-  { tracking_id: 'NX-84729104', status: 'transit', service_tier: 'Express Priority', estimated_delivery: 'June 02, 2026 by 6:00 PM', route: 'JFK → LAX', origin: 'New York, NY', destination: 'Los Angeles, CA', weight: 3.2 },
-  { tracking_id: 'NX-10293847', status: 'pickup', service_tier: 'Standard Flow', estimated_delivery: 'June 05, 2026', route: 'ORD → SFO', origin: 'Chicago, IL', destination: 'San Francisco, CA', weight: 1.8 },
-  { tracking_id: 'NX-55918372', status: 'delivered', service_tier: 'Express Priority', estimated_delivery: 'May 30, 2026 by 10:00 AM', route: 'MIA → ATL', origin: 'Miami, FL', destination: 'Atlanta, GA', weight: 0.9 },
-  { tracking_id: 'NX-77442091', status: 'created', service_tier: 'Standard Flow', estimated_delivery: 'June 10, 2026', route: 'SEA → DEN', origin: 'Seattle, WA', destination: 'Denver, CO', weight: 5.0 },
-  { tracking_id: 'NX-33668815', status: 'transit', service_tier: 'Express Priority', estimated_delivery: 'June 06, 2026 by 12:00 PM', route: 'DFW → JFK', origin: 'Dallas, TX', destination: 'New York, NY', weight: 2.1 },
+  { tracking_id: 'NX-84729104', status: 'transit', service_tier: 'Express Priority', estimated_delivery: 'June 02, 2026 by 6:00 PM', route: 'JFK → LAX', origin: 'New York, NY', destination: 'Los Angeles, CA', sender_name: 'Northstar Supply Co.', sender_location: 'New York, NY', recipient_name: 'Ava Thompson', recipient_email: 'ava.thompson@example.com', recipient_phone: '+1 212 555 0148', weight: 3.2 },
+  { tracking_id: 'NX-10293847', status: 'pickup', service_tier: 'Standard Flow', estimated_delivery: 'June 05, 2026', route: 'ORD → SFO', origin: 'Chicago, IL', destination: 'San Francisco, CA', sender_name: 'Lakeview Goods', sender_location: 'Chicago, IL', recipient_name: 'Marcus Reed', recipient_email: 'marcus.reed@example.com', recipient_phone: '+1 312 555 0192', weight: 1.8 },
+  { tracking_id: 'NX-55918372', status: 'delivered', service_tier: 'Express Priority', estimated_delivery: 'May 30, 2026 by 10:00 AM', route: 'MIA → ATL', origin: 'Miami, FL', destination: 'Atlanta, GA', sender_name: 'Coastal Trading', sender_location: 'Miami, FL', recipient_name: 'Sofia Martinez', recipient_email: 'sofia.martinez@example.com', recipient_phone: '+1 305 555 0116', weight: 0.9 },
+  { tracking_id: 'NX-77442091', status: 'created', service_tier: 'Standard Flow', estimated_delivery: 'June 10, 2026', route: 'SEA → DEN', origin: 'Seattle, WA', destination: 'Denver, CO', sender_name: 'Evergreen Outfitters', sender_location: 'Seattle, WA', recipient_name: 'Noah Brooks', recipient_email: 'noah.brooks@example.com', recipient_phone: '+1 206 555 0173', weight: 5.0 },
+  { tracking_id: 'NX-33668815', status: 'transit', service_tier: 'Express Priority', estimated_delivery: 'June 06, 2026 by 12:00 PM', route: 'DFW → JFK', origin: 'Dallas, TX', destination: 'New York, NY', sender_name: 'Lone Star Distribution', sender_location: 'Dallas, TX', recipient_name: 'Isabella Chen', recipient_email: 'isabella.chen@example.com', recipient_phone: '+1 214 555 0155', weight: 2.1 },
 ];
 
 const seedAdmin = async () => {
