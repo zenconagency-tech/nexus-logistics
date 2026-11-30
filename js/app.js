@@ -280,6 +280,7 @@ window.NexusApp = (function() {
       </div>
       <div id="auth-register-panel" class="space-y-4 hidden">
         <p class="text-sm text-slate-500 font-medium">Create an account to start shipping.</p>
+      <p class="text-xs text-slate-500 mt-1">By creating an account you agree to the <a href="#" class="text-slate-600 hover:text-slate-800">Terms of Service</a> and <a href="#" class="text-slate-600 hover:text-slate-800">Privacy Policy</a>.</p>
         <input id="auth-reg-name" type="text" placeholder="Full Name" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
         <input id="auth-reg-email" type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
         <input id="auth-reg-password" type="password" placeholder="Password (min 8 characters)" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
