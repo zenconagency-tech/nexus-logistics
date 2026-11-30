@@ -84,6 +84,7 @@ window.NexusApp = (function() {
   let currentUser = null;
   let pendingBooking = null;
   let adminMeta = { total: 0, page: 1, limit: 10, search: '', status: '' };
+  let adminUsersState = { items: [], total: 0, page: 1, limit: 10, search: '' };
   let timelineShipmentId = null;
   let timelineEvents = [];
   let activeBooking = null;
@@ -115,6 +116,10 @@ window.NexusApp = (function() {
     mockDatabase = loadJSON(STORAGE_KEY, DEFAULT_DB);
     adminCredentials = loadJSON(ADMIN_KEY, DEFAULT_ADMIN);
     siteSettings = loadJSON(SITE_KEY, DEFAULT_SITE);
+    if (typeof siteSettings.footerText === 'string' && siteSettings.footerText.includes('modern tech')) {
+      siteSettings.footerText = DEFAULT_SITE.footerText;
+      saveJSON(SITE_KEY, siteSettings);
+    }
     pricingConfig = parseConfig(loadJSON(PRICING_KEY, DEFAULT_PRICING), DEFAULT_PRICING);
     enterprisePricing = parseConfig(loadJSON(ENT_PRICING_KEY, DEFAULT_ENT_PRICING), DEFAULT_ENT_PRICING);
     applySiteSettings(siteSettings);
@@ -541,6 +546,7 @@ window.NexusApp = (function() {
           <button onclick="NexusApp.switchAdminTab('parcels')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-900 transition-all" data-tab="parcels">Parcels</button>
           <button onclick="NexusApp.switchAdminTab('add')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="add">Add Parcel</button>
           <button onclick="NexusApp.switchAdminTab('dates')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="dates">Registration Dates</button>
+          <button onclick="NexusApp.switchAdminTab('users')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="users">Users</button>
           <button onclick="NexusApp.switchAdminTab('pricing')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="pricing">Public Pricing</button>
           <button onclick="NexusApp.switchAdminTab('settings')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="settings">Site Settings</button>
           <button onclick="NexusApp.switchAdminTab('password')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all" data-tab="password">Change Password</button>
@@ -548,6 +554,7 @@ window.NexusApp = (function() {
         <div id="admin-tab-parcels" class="admin-tab-content">${renderParcelsTable()}</div>
         <div id="admin-tab-add" class="admin-tab-content hidden">${renderAddParcelForm()}</div>
         <div id="admin-tab-dates" class="admin-tab-content hidden">${renderRegistrationDates()}</div>
+        <div id="admin-tab-users" class="admin-tab-content hidden"><p class="text-sm text-slate-400 font-medium py-6 text-center">Loading users…</p></div>
         <div id="admin-tab-pricing" class="admin-tab-content hidden">${renderPublicPricingSettings()}</div>
         <div id="admin-tab-settings" class="admin-tab-content hidden">${renderSiteSettings()}</div>
         <div id="admin-tab-password" class="admin-tab-content hidden">${renderChangePassword()}</div>
@@ -737,6 +744,7 @@ window.NexusApp = (function() {
     document.querySelectorAll('.admin-tab-content').forEach(d => d.classList.add('hidden'));
     const target = getEl(`admin-tab-${tab}`);
     if (target) target.classList.remove('hidden');
+    if (tab === 'users') loadUsersTab();
   }
 
   function renderParcelsTable() {
@@ -872,6 +880,152 @@ window.NexusApp = (function() {
     saveDB();
     showToast('Registration date deleted.');
     showAdminDashboard();
+  }
+
+  async function loadUsersTab() {
+    const params = new URLSearchParams();
+    params.set('page', String(adminUsersState.page));
+    params.set('limit', String(adminUsersState.limit));
+    if (adminUsersState.search) params.set('search', adminUsersState.search);
+
+    const res = await apiRequest('GET', `/admin/users?${params.toString()}`);
+    const container = getEl('admin-tab-users');
+    if (!container) return;
+    if (!res.ok && res.status !== 0) { showToast(res.message || 'Could not load users.'); return; }
+    if (res.ok && res.data) {
+      adminUsersState.items = res.data.items || [];
+      adminUsersState.total = res.data.total || 0;
+      adminUsersState.page = res.data.page || adminUsersState.page;
+    }
+    container.innerHTML = renderUsersTable();
+  }
+
+  function renderUsersTable() {
+    const totalPages = Math.max(1, Math.ceil((adminUsersState.total || 0) / adminUsersState.limit));
+    const rows = (adminUsersState.items || []).map(u => `
+      <tr class="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
+        <td class="py-3 px-3 text-sm font-semibold">${escHtml(u.full_name || '—')}</td>
+        <td class="py-3 px-3 text-sm">${escHtml(u.email)}</td>
+        <td class="py-3 px-3 text-sm whitespace-nowrap">${escHtml(formatTrackingTime(u.created_at) || '—')}</td>
+        <td class="py-3 px-3 text-sm whitespace-nowrap">${escHtml(formatTrackingTime(u.last_login) || 'Never')}</td>
+        <td class="py-3 px-3 text-sm whitespace-nowrap">
+          <span class="text-[10px] font-bold uppercase tracking-widest ${u.is_restricted ? 'text-red-500' : 'text-emerald-600'}">${u.is_restricted ? 'Restricted' : 'Active'}</span>
+        </td>
+        <td class="py-3 px-3 text-sm whitespace-nowrap">
+          <button onclick="NexusApp.editUser('${escAttr(u.id)}')" class="text-blue-600 hover:text-blue-800 font-semibold mr-3 transition-colors">Edit</button>
+          <button onclick="NexusApp.deleteUser('${escAttr(u.id)}')" class="text-red-500 hover:text-red-700 font-semibold transition-colors">Delete</button>
+        </td>
+      </tr>`).join('');
+
+    return `
+      <div class="space-y-4 mb-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="admin-user-search" value="${escHtml(adminUsersState.search || '')}" placeholder="Search name or email..." class="flex-1 min-w-[200px] px-4 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all" onkeydown="if(event.key==='Enter'){event.preventDefault();NexusApp.applyUserFilters();}" />
+          <button onclick="NexusApp.applyUserFilters()" class="text-xs font-bold bg-slate-900 text-white px-4 py-2.5 rounded-xl hover:bg-slate-800 transition-all">Filter</button>
+        </div>
+        <h3 class="font-extrabold text-lg">User Accounts <span class="text-slate-400 font-medium">(${adminUsersState.total || 0})</span></h3>
+      </div>
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left">
+          <thead>
+            <tr class="bg-slate-50 text-[11px] uppercase tracking-widest text-slate-500 font-bold">
+              <th class="py-3 px-3">Name</th>
+              <th class="py-3 px-3">Email</th>
+              <th class="py-3 px-3">Joined</th>
+              <th class="py-3 px-3">Last login</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rows || '<tr><td colspan="6" class="py-10 text-center text-slate-400 font-medium">No user accounts found.</td></tr>'}</tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-between mt-4">
+        <span class="text-xs font-semibold text-slate-500">Page ${adminUsersState.page} of ${totalPages}</span>
+        <div class="flex gap-2">
+          <button onclick="NexusApp.gotoUserPage(${adminUsersState.page - 1})" ${adminUsersState.page <= 1 ? 'disabled' : ''} class="text-xs font-bold px-4 py-2 rounded-lg border border-slate-200 ${adminUsersState.page <= 1 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-700 hover:bg-slate-50'} transition-all">Previous</button>
+          <button onclick="NexusApp.gotoUserPage(${adminUsersState.page + 1})" ${adminUsersState.page >= totalPages ? 'disabled' : ''} class="text-xs font-bold px-4 py-2 rounded-lg border border-slate-200 ${adminUsersState.page >= totalPages ? 'text-slate-300 cursor-not-allowed' : 'text-slate-700 hover:bg-slate-50'} transition-all">Next</button>
+        </div>
+      </div>`;
+  }
+
+  function applyUserFilters() {
+    adminUsersState.search = (getEl('admin-user-search')?.value || '').trim();
+    adminUsersState.page = 1;
+    loadUsersTab();
+  }
+
+  function gotoUserPage(page) {
+    const totalPages = Math.max(1, Math.ceil((adminUsersState.total || 0) / adminUsersState.limit));
+    adminUsersState.page = Math.min(totalPages, Math.max(1, page));
+    loadUsersTab();
+  }
+
+  async function editUser(id) {
+    const u = (adminUsersState.items || []).find(x => x.id === id);
+    if (!u) return;
+    const inputClass = 'w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-slate-50/50 focus:outline-none focus:border-blue-400 transition-all';
+    const labelClass = 'text-[10px] font-bold uppercase tracking-widest text-slate-500';
+
+    const html = `
+      <h3 class="font-extrabold text-lg mb-5">Edit: <span class="font-mono text-blue-600">${escHtml(u.email)}</span></h3>
+      <form onsubmit="event.preventDefault(); NexusApp.saveUserEdit('${escAttr(u.id)}')" class="space-y-4">
+        <div><label class="${labelClass}">Full name</label><input id="user-edit-name" value="${escAttr(u.full_name || '')}" class="${inputClass}" /></div>
+        <div><label class="${labelClass}">Email</label><input id="user-edit-email" type="email" value="${escAttr(u.email)}" class="${inputClass}" /></div>
+        <div><label class="${labelClass}">New password <span class="normal-case text-slate-400 font-normal">(leave blank to keep current)</span></label><input id="user-edit-password" type="password" placeholder="Minimum 8 characters" class="${inputClass}" /></div>
+        <label class="flex items-center gap-2 text-sm font-semibold text-slate-600"><input id="user-edit-restricted" type="checkbox" ${u.is_restricted ? 'checked' : ''} /> Restrict account (blocks sign-in)</label>
+        <p id="user-edit-error" class="text-red-500 text-xs font-semibold hidden"></p>
+        <div class="flex gap-3 justify-end pt-4 border-t">
+          <button type="button" onclick="NexusApp.showAdminDashboard()" class="px-5 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-all">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm">Save changes</button>
+        </div>
+      </form>`;
+    openAdminModal('Edit User', html);
+  }
+
+  async function saveUserEdit(id) {
+    const val = (field) => (getEl(field)?.value || '').trim();
+    const errorEl = getEl('user-edit-error');
+    const showError = (message) => {
+      if (!errorEl) { showToast(message); return; }
+      errorEl.innerText = message;
+      errorEl.classList.remove('hidden');
+    };
+
+    const email = val('user-edit-email');
+    if (!email) { showError('Email is required.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showError('Enter a valid email address.'); return; }
+
+    const payload = {
+      fullName: val('user-edit-name'),
+      email,
+      is_restricted: Boolean(getEl('user-edit-restricted')?.checked),
+    };
+    const password = val('user-edit-password');
+    if (password) payload.password = password;
+    else delete payload.password;
+
+    const res = await apiRequest('PUT', `/admin/users/${id}`, payload);
+    if (!res.ok && res.status !== 0) { showError(res.message); return; }
+
+    showToast('Account updated.');
+    await showAdminDashboard();
+    switchAdminTab('users');
+  }
+
+  async function deleteUser(id) {
+    const u = (adminUsersState.items || []).find(x => x.id === id);
+    showConfirmModal(
+      `Delete ${u ? u.email : 'user'}?`,
+      `Permanently remove <strong>${escHtml(u ? u.email : id)}</strong>? This cannot be undone.`,
+      async () => {
+        const res = await apiRequest('DELETE', `/admin/users/${id}`);
+        if (!res.ok && res.status !== 0) { showToast(res.message); return; }
+        showToast('Account deleted.');
+        await showAdminDashboard();
+        switchAdminTab('users');
+      }
+    );
   }
 
   const STATUS_BADGE = {
@@ -2169,6 +2323,7 @@ window.NexusApp = (function() {
     openTimelineEditor, saveTimelineEvent, addTimelineEvent, deleteTimelineEvent, updateShipmentStatus,
     editParcel, saveParcelEdit, deleteParcel, addParcel, saveSiteSettings,
     saveRegistrationDate, deleteRegistrationDate,
+    loadUsersTab, applyUserFilters, gotoUserPage, editUser, saveUserEdit, deleteUser,
     changeAdminPassword, savePublicPricing, openEnterpriseDashboard, switchEntTab,
     saveEnterprisePricingForm, closeEnterpriseModal, closeAdminModal,
     handleTracking, handleBooking, openBookingForm, submitBooking,

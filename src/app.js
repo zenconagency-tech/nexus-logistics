@@ -90,9 +90,15 @@ app.use('/api/rates', ratesRoutes);
 app.use(maintenanceGuard());
 
 const publicDir = path.join(__dirname, '..');
-app.use(express.static(publicDir, { maxAge: '1d' }));
+app.use(express.static(publicDir, {
+  maxAge: '1d',
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) res.set('Cache-Control', 'no-cache');
+  },
+}));
 
 app.get(/^\/(?!api).*/, (req, res) => {
+  res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(publicDir, 'index.html'));
 });
 

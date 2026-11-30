@@ -1,6 +1,6 @@
 const config = require('../config');
-const { Admin, Shipments, SiteSettings } = require('../models');
-const { hashPassword, comparePassword } = require('../utils/password');
+const { Admin, Shipments, SiteSettings, Users } = require('../models');
+const { hashPassword, comparePassword, passwordPolicy } = require('../utils/password');
 const { signToken } = require('../utils/tokens');
 const { sendOk, HttpError } = require('../utils/http');
 const { generateTrackingId, normalizeTrackingId, isValidTrackingId } = require('../utils/ids');
@@ -352,5 +352,55 @@ module.exports = {
     const settings = req.body;
     await SiteSettings.setMany(settings);
     return sendOk(res, await SiteSettings.getAll(), 'Settings updated.');
+  },
+
+  async getUsers(req, res) {
+    const { search, page, limit } = req.query;
+    const result = await Users.findPage({ search, page, limit });
+    const items = result.items.map(({ password_hash, ...rest }) => rest);
+    return sendOk(res, { ...result, items });
+  },
+
+  async updateUser(req, res) {
+    const { id } = req.params;
+    const { fullName, email, password, is_restricted: isRestricted } = req.body || {};
+
+    const user = await Users.findById(id);
+    if (!user) throw new HttpError(404, 'User not found');
+
+    const updates = {};
+    if (fullName !== undefined) {
+      const name = String(fullName).trim();
+      if (name.length > 100) throw new HttpError(400, 'Name must be 100 characters or fewer');
+      updates.full_name = name || null;
+    }
+    if (email !== undefined) {
+      const lower = String(email).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lower)) throw new HttpError(400, 'A valid email is required');
+      const existing = await Users.findByEmail(lower);
+      if (existing && existing.id !== id) throw new HttpError(409, 'An account with that email already exists');
+      updates.email = lower;
+    }
+    if (password) {
+      const policyErrors = passwordPolicy(password);
+      if (policyErrors.length) throw new HttpError(400, policyErrors.join('. '));
+      updates.password_hash = await hashPassword(password);
+    }
+    if (isRestricted !== undefined) {
+      updates.is_restricted = Boolean(isRestricted);
+    }
+    if (!Object.keys(updates).length) throw new HttpError(400, 'No changes supplied');
+
+    const updated = await Users.update(id, updates);
+    const { password_hash, ...safe } = updated;
+    return sendOk(res, safe, 'Account updated.');
+  },
+
+  async deleteUser(req, res) {
+    const { id } = req.params;
+    const user = await Users.findById(id);
+    if (!user) throw new HttpError(404, 'User not found');
+    await Users.delete(id);
+    return sendOk(res, null, 'Account deleted.');
   },
 };

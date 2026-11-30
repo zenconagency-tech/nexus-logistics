@@ -44,6 +44,9 @@ router.post('/shipments/:id/events', asyncHandler(adminController.createEvent));
 router.put('/shipments/:id/events/:eventId', asyncHandler(adminController.updateEvent));
 router.delete('/shipments/:id/events/:eventId', asyncHandler(adminController.deleteEvent));
 router.get('/stats', asyncHandler(adminController.getStats));
+router.get('/users', asyncHandler(adminController.getUsers));
+router.put('/users/:id', asyncHandler(adminController.updateUser));
+router.delete('/users/:id', asyncHandler(adminController.deleteUser));
 router.get('/settings', asyncHandler(adminController.getSettings));
 router.put('/settings', asyncHandler(adminController.updateSettings));
 
