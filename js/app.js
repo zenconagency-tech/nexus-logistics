@@ -69,7 +69,7 @@ window.NexusApp = (function() {
     }
   };
 
-  const DEFAULT_SITE = { companyName: 'NEXUS', footerText: '\u00a9 2026 Nexus Logistics Inc.' };
+  const DEFAULT_SITE = { companyName: 'NEXUS', footerText: '\u00a9 2026 Nexus Logistics Inc. All rights reserved.' };
   const DEFAULT_PRICING = { baseEconomy: 10, baseStandard: 25, baseExpress: 60, weightMultiplier: 5.50 };
   const DEFAULT_ENT_PRICING = { airBase: 80, airPerKg: 12.0, oceanBase: 150, oceanPerKg: 3.5, groundBase: 20, groundPerKg: 4.0 };
   const STATUS_ORDER = ['created', 'pickup', 'transit', 'delivered'];

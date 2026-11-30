@@ -7,7 +7,7 @@ const DEFAULT_ADMIN_PASS = process.env.ADMIN_PASSWORD || 'admin123';
 
 const DEFAULT_SETTINGS = {
   company_name: 'NEXUS',
-  footer_text: '\u00a9 2026 Nexus Logistics Inc. Built with modern tech.',
+  footer_text: '\u00a9 2026 Nexus Logistics Inc. All rights reserved.',
   pricing_config: JSON.stringify({ baseEconomy: 10, baseStandard: 25, baseExpress: 60, weightMultiplier: 5.50 }),
   enterprise_pricing: JSON.stringify({ airBase: 80, airPerKg: 12.0, oceanBase: 150, oceanPerKg: 3.5, groundBase: 20, groundPerKg: 4.0 }),
 };
