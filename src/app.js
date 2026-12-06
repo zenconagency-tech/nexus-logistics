@@ -17,6 +17,7 @@ const adminRoutes = require('./routes/admin');
 const trackingRoutes = require('./routes/tracking');
 const ratesRoutes = require('./routes/rates');
 const shipmentRoutes = require('./routes/shipments');
+const contactRoutes = require('./routes/contact');
 
 const app = express();
 
@@ -86,6 +87,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/shipments', shipmentRoutes);
 app.use('/api/track', trackingRoutes);
 app.use('/api/rates', ratesRoutes);
+app.use('/api/contact', contactRoutes);
 
 app.use(maintenanceGuard());
 

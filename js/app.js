@@ -1788,7 +1788,7 @@ window.NexusApp = (function() {
       resultsEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
 
-    initMap();
+    initMap(data);
   }
 
   // ======================== RATE CALCULATOR ========================
@@ -2240,26 +2240,97 @@ window.NexusApp = (function() {
   }
 
   // ======================== MAP VISUALIZATION ========================
-  function initMap() {
+  const CITY_COORDS = {
+    'new york': [40.7128, -74.006], 'new york, ny': [40.7128, -74.006], 'jfk': [40.6413, -73.7781],
+    'los angeles': [34.0522, -118.2437], 'los angeles, ca': [34.0522, -118.2437], 'lax': [33.9416, -118.4085],
+    'chicago': [41.8781, -87.6298], 'chicago, il': [41.8781, -87.6298], 'ord': [41.9742, -87.9073],
+    'san francisco': [37.7749, -122.4194], 'san francisco, ca': [37.7749, -122.4194], 'sfo': [37.6213, -122.379],
+    'miami': [25.7617, -80.1918], 'miami, fl': [25.7617, -80.1918], 'mia': [25.7959, -80.287],
+    'atlanta': [33.749, -84.388], 'atlanta, ga': [33.749, -84.388], 'atl': [33.6407, -84.4277],
+    'seattle': [47.6062, -122.3321], 'seattle, wa': [47.6062, -122.3321], 'sea': [47.4502, -122.3088],
+    'denver': [39.7392, -104.9903], 'denver, co': [39.7392, -104.9903], 'den': [39.8561, -104.6737],
+    'dallas': [32.7767, -96.797], 'dallas, tx': [32.7767, -96.797], 'dfw': [32.8998, -97.0403],
+    'houston': [29.7604, -95.3698], 'boston': [42.3601, -71.0589], 'phoenix': [33.4484, -112.074],
+    'las vegas': [36.1699, -115.1398], 'london': [51.5074, -0.1278], 'paris': [48.8566, 2.3522],
+    'dubai': [25.2048, 55.2708], 'lagos': [6.5244, 3.3792], 'tokyo': [35.6762, 139.6503]
+  };
+
+  function lookupCoords(name) {
+    if (!name) return null;
+    const key = String(name).trim().toLowerCase();
+    if (CITY_COORDS[key]) return CITY_COORDS[key];
+    const code = key.match(/\b([a-z]{3})\b/i);
+    if (code && CITY_COORDS[code[1].toLowerCase()]) return CITY_COORDS[code[1].toLowerCase()];
+    for (const [k, v] of Object.entries(CITY_COORDS)) { if (key.includes(k) || k.includes(key)) return v; }
+    return null;
+  }
+
+  async function geocodePlace(name) {
+    const local = lookupCoords(name);
+    if (local) return local;
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(name);
+      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data && data[0]) return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+    } catch (e) {}
+    return null;
+  }
+
+  async function initMap(shipment) {
     const container = document.getElementById('tracking-results');
     if (!container) return;
     const existingMap = document.getElementById('tracking-map');
     if (existingMap) existingMap.remove();
+    const existingMeta = document.getElementById('tracking-map-meta');
+    if (existingMeta) existingMeta.remove();
+
+    const wrap = document.createElement('div');
+    wrap.id = 'tracking-map-meta';
+    wrap.className = 'mt-6';
+    wrap.innerHTML = '<div class="flex items-center justify-between gap-3 mb-3"><h4 class="font-extrabold text-slate-900 text-sm">Route Map</h4><span id="tracking-map-label" class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Live route view</span></div>';
     const mapDiv = document.createElement('div');
     mapDiv.id = 'tracking-map';
-    mapDiv.className = 'w-full h-48 md:h-64 rounded-2xl overflow-hidden border border-slate-200 mt-6 transition-all duration-500';
+    mapDiv.className = 'w-full h-56 md:h-72 rounded-2xl overflow-hidden border border-slate-200 transition-all duration-500';
     mapDiv.style.opacity = '0';
-    container.appendChild(mapDiv);
-    if (typeof L !== 'undefined') {
-      setTimeout(() => {
-        const map = L.map(mapDiv).setView([39.8283, -98.5795], 4);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
-        }).addTo(map);
-        mapDiv.style.opacity = '1';
-        setTimeout(() => map.invalidateSize(), 300);
-      }, 500);
+    wrap.appendChild(mapDiv);
+    container.appendChild(wrap);
+
+    if (typeof L === 'undefined') {
+      mapDiv.innerHTML = '<div class="w-full h-full flex items-center justify-center text-sm text-slate-500 bg-slate-50">Map unavailable.</div>';
+      mapDiv.style.opacity = '1';
+      return;
     }
+
+    const originName = shipment?.origin || (shipment?.route || '').split(/→|->/)[0]?.trim() || '';
+    const destName = shipment?.destination || (shipment?.route || '').split(/→|->/)[1]?.trim() || '';
+    const [origin, dest] = await Promise.all([geocodePlace(originName), geocodePlace(destName)]);
+
+    const map = L.map(mapDiv, { scrollWheelZoom: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
+    }).addTo(map);
+
+    const markers = [];
+    if (origin) markers.push(L.marker(origin).addTo(map).bindPopup('<strong>Origin</strong><br>' + escHtml(originName || 'Origin')));
+    if (dest) markers.push(L.marker(dest).addTo(map).bindPopup('<strong>Destination</strong><br>' + escHtml(destName || 'Destination')));
+
+    if (origin && dest) {
+      const line = L.polyline([origin, dest], { color: '#2563eb', weight: 3, opacity: 0.85, dashArray: '8 8' }).addTo(map);
+      map.fitBounds(line.getBounds(), { padding: [28, 28] });
+      const label = document.getElementById('tracking-map-label');
+      if (label) label.textContent = originName && destName ? (originName + ' → ' + destName) : 'Route view';
+    } else if (markers.length === 1) {
+      map.setView(markers[0].getLatLng(), 8);
+    } else {
+      map.setView([39.8283, -98.5795], 4);
+      const label = document.getElementById('tracking-map-label');
+      if (label) label.textContent = 'Route location unavailable';
+    }
+
+    mapDiv.style.opacity = '1';
+    setTimeout(() => map.invalidateSize(), 250);
   }
 
   // ======================== INIT ========================
