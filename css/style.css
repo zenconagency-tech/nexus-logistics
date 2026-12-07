@@ -133,7 +133,12 @@ input[type="range"]::-moz-range-thumb {
 }
 @media (max-width: 768px) {
     .hero-image {
-        object-position: center 35%;
-        filter: saturate(0.68) brightness(0.62) contrast(1.05);
+        object-position: center 40%;
+        filter: saturate(0.62) brightness(0.56) contrast(1.04);
+    }
+}
+@media (max-width: 640px) {
+    .hero-image {
+        object-position: center 42%;
     }
 }

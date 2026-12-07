@@ -26,8 +26,8 @@
     </div>
 
     <!-- Navigation -->
-    <nav id="main-nav" class="border-b border-slate-200/60 bg-white/90 backdrop-blur-xl sticky top-0 z-40 transition-all duration-400" aria-label="Main navigation">
-        <div class="max-w-7xl mx-auto px-6 h-18 md:h-20 flex items-center justify-between">
+    <nav id="main-nav" class="border-b border-slate-200/60 bg-white/90 backdrop-blur-xl sticky top-0 z-40 transition-all duration-300" aria-label="Main navigation">
+        <div class="max-w-7xl mx-auto px-6 h-16 md:h-20 flex items-center justify-between">
             <a href="/" class="flex items-center gap-3" aria-label="Nexus Logistics home">
                 <div class="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center shadow-sm">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7h11v8H3zM14 10h4l3 3v2h-7v-5zM7.5 19a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM18.5 19a1.5 1.5 0 100-3 1.5 1.5 0 000 3z"/></svg>
@@ -51,7 +51,7 @@
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
             </button>
         </div>
-        <div id="mobile-menu" class="hidden md:hidden bg-white border-b border-slate-100 absolute w-full left-0 top-[72px] shadow-xl rounded-b-2xl">
+        <div id="mobile-menu" class="hidden md:hidden bg-white border-b border-slate-100 absolute w-full left-0 top-full shadow-xl rounded-b-2xl z-40">
             <div class="flex flex-col px-6 py-5 space-y-4 text-sm font-semibold text-slate-600">
                 <a href="#services" onclick="NexusApp.toggleMobileMenu()" class="hover:text-blue-600 py-1 transition-colors">Services</a>
                 <a href="#track" onclick="NexusApp.toggleMobileMenu()" class="hover:text-blue-600 py-1 transition-colors">Track a Shipment</a>
@@ -66,11 +66,11 @@
     <!-- HERO -->
     <section class="relative overflow-hidden bg-slate-950">
         <div class="absolute inset-0">
-            <img src="images/hero.jpg" alt="Cargo containers at a global shipping port" class="w-full h-full object-cover object-center hero-image" />
-            <div class="absolute inset-0 bg-gradient-to-r from-slate-950/88 via-slate-950/68 to-slate-900/25"></div>
-            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/10"></div>
+            <img src="images/hero.jpg" alt="Cargo containers at a global shipping port" class="w-full h-full object-cover object-[center_40%] md:object-center hero-image" />
+            <div class="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/70 to-slate-900/25"></div>
+            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/10 to-slate-950/10"></div>
         </div>
-        <div class="relative max-w-7xl mx-auto px-6 py-16 md:py-24 lg:py-28">
+        <div class="relative max-w-7xl mx-auto px-6 py-20 md:py-24 lg:py-28">
             <div class="max-w-2xl">
                 <div class="inline-flex items-center gap-2.5 bg-white/10 border border-white/15 backdrop-blur px-4 py-2 rounded-full mb-7">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -95,15 +95,15 @@
                 </div>
                 <div class="mt-10 flex flex-wrap gap-x-8 gap-y-4 text-sm text-slate-200/85">
                     <div class="flex items-center gap-2.5">
-                        <svg class="w-4.5 h-4.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                         <span>Real-time visibility</span>
                     </div>
                     <div class="flex items-center gap-2.5">
-                        <svg class="w-4.5 h-4.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                         <span>Transparent pricing</span>
                     </div>
                     <div class="flex items-center gap-2.5">
-                        <svg class="w-4.5 h-4.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                         <span>Dedicated support</span>
                     </div>
                 </div>
@@ -228,7 +228,7 @@
                 <h2 class="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 leading-tight">Know where your delivery stands.</h2>
                 <p class="text-slate-500 text-sm md:text-base max-w-xl mx-auto font-medium">Enter your tracking ID for real-time status updates and route details.</p>
             </div>
-            <div class="bg-white p-2.5 rounded-2xl border border-slate-200/70 card-premium-lg flex flex-col sm:flex-row gap-2.5 transition-all duration-300 focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-500/8">
+            <div class="bg-white p-2.5 rounded-2xl border border-slate-200/70 card-premium-lg flex flex-col sm:flex-row gap-2.5 transition-all duration-300 focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-500/10">
                 <div class="flex-1 flex items-center gap-3 px-2">
                     <svg class="w-5 h-5 text-slate-400 flex-shrink-0 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     <input type="text" id="tracking-input" placeholder="Enter tracking ID (e.g. NX-84729104)" class="flex-1 px-2 py-3.5 bg-transparent text-base font-semibold placeholder:text-slate-400 focus:outline-none text-center sm:text-left" aria-label="Tracking ID" />
@@ -288,8 +288,8 @@
             </div>
             <div class="grid lg:grid-cols-3 gap-8 lg:gap-10 items-start">
                 <div class="lg:col-span-1 bg-white border border-slate-200/70 p-6 md:p-7 rounded-3xl card-premium space-y-6">
-                    <div class="space-y-2"><label for="calc-from" class="text-[11px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-2"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Origin</label><input type="text" id="calc-from" value="New York, NY" oninput="NexusApp.calculateRates()" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold transition-all bg-slate-50/50" /></div>
-                    <div class="space-y-2"><label for="calc-to" class="text-[11px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-2"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Destination</label><input type="text" id="calc-to" value="Los Angeles, CA" oninput="NexusApp.calculateRates()" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold transition-all bg-slate-50/50" /></div>
+                    <div class="space-y-2"><label for="calc-from" class="text-[11px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-2"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Origin</label><input type="text" id="calc-from" value="New York, NY" oninput="NexusApp.calculateRates()" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold transition-all bg-slate-50/50" /></div>
+                    <div class="space-y-2"><label for="calc-to" class="text-[11px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-2"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Destination</label><input type="text" id="calc-to" value="Los Angeles, CA" oninput="NexusApp.calculateRates()" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold transition-all bg-slate-50/50" /></div>
                     <div class="space-y-3 pt-1">
                         <div class="flex justify-between items-center"><label for="calc-weight" class="text-[11px] font-bold uppercase tracking-widest text-slate-500">Package weight</label><span id="weight-display" class="text-sm font-extrabold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100 tabular-nums">2.5 kg</span></div>
                         <input type="range" id="calc-weight" min="0.5" max="50" step="0.5" value="2.5" class="w-full cursor-pointer mt-2" oninput="NexusApp.updateWeightDisplay()" />

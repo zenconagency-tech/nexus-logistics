@@ -278,17 +278,17 @@ window.NexusApp = (function() {
       </div>
       <div id="auth-login-panel" class="space-y-4">
         <p class="text-sm text-slate-500 font-medium">Sign in to book and manage your shipments.</p>
-        <input id="auth-login-email" type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
-        <input id="auth-login-password" type="password" placeholder="Password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-login-email" type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-login-password" type="password" placeholder="Password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold bg-slate-50/50 transition-all" />
         <button type="button" onclick="NexusApp.login()" class="w-full bg-blue-600 text-white font-bold py-3.5 rounded-xl hover:bg-blue-700 transition-all shadow-sm hover:shadow-md tracking-wide">Sign In</button>
         <p class="text-xs text-center text-slate-400 mt-2 cursor-pointer hover:text-slate-600 font-medium" onclick="event.stopPropagation(); NexusApp.showToast('Password reset is not available yet.')">Forgot password?</p>
       </div>
       <div id="auth-register-panel" class="space-y-4 hidden">
         <p class="text-sm text-slate-500 font-medium">Create an account to start shipping.</p>
       <p class="text-xs text-slate-500 mt-1">By creating an account you agree to the <a href="#" class="text-slate-600 hover:text-slate-800">Terms of Service</a> and <a href="#" class="text-slate-600 hover:text-slate-800">Privacy Policy</a>.</p>
-        <input id="auth-reg-name" type="text" placeholder="Full Name" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
-        <input id="auth-reg-email" type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
-        <input id="auth-reg-password" type="password" placeholder="Password (min 8 characters)" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-reg-name" type="text" placeholder="Full Name" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-reg-email" type="email" placeholder="Email Address" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold bg-slate-50/50 transition-all" />
+        <input id="auth-reg-password" type="password" placeholder="Password (min 8 characters)" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold bg-slate-50/50 transition-all" />
         <button type="button" onclick="NexusApp.register()" class="w-full bg-slate-900 text-white font-bold py-3.5 rounded-xl hover:bg-slate-800 transition-all shadow-sm hover:shadow-md tracking-wide">Create Account</button>
       </div>
       <p id="auth-error" class="text-red-500 text-xs font-semibold mt-4 hidden"></p>`
@@ -458,8 +458,8 @@ window.NexusApp = (function() {
   function openAdminLogin() {
     const content = `<form id="admin-login-form" class="space-y-4" onsubmit="event.preventDefault(); NexusApp.adminLogin();">
       <p class="text-sm text-slate-500 mb-4 font-medium">Administrator authentication.</p>
-      <input type="text" id="admin-username" placeholder="Username" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" required />
-      <input type="password" id="admin-password" placeholder="Password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/8 text-sm font-semibold bg-slate-50/50 transition-all" required />
+      <input type="text" id="admin-username" placeholder="Username" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold bg-slate-50/50 transition-all" required />
+      <input type="password" id="admin-password" placeholder="Password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 text-sm font-semibold bg-slate-50/50 transition-all" required />
       <p id="admin-login-error" class="text-red-500 text-xs font-semibold hidden">Invalid credentials.</p>
       <button type="submit" class="w-full bg-slate-900 text-white font-bold py-3.5 rounded-xl hover:bg-slate-800 transition-all shadow-sm hover:shadow-md mt-2 tracking-wide">Login</button>
     </form>`;
