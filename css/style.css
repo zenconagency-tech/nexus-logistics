@@ -111,7 +111,7 @@ input[type="range"]::-moz-range-thumb {
 }
 /* Homepage additions */
 .hero-image {
-    filter: saturate(0.72) brightness(0.78) contrast(1.05);
+    filter: saturate(0.88) brightness(0.9) contrast(1.02);
     transform: scale(1.01);
 }
 .brand-mark {
@@ -134,7 +134,7 @@ input[type="range"]::-moz-range-thumb {
 @media (max-width: 768px) {
     .hero-image {
         object-position: center 40%;
-        filter: saturate(0.62) brightness(0.56) contrast(1.04);
+        filter: saturate(0.82) brightness(0.76) contrast(1.02);
     }
 }
 @media (max-width: 640px) {
